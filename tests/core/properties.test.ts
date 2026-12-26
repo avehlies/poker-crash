@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { createConfig, createGame, findHands, hashState, REPLAY_VERSION, run, step } from '../../src/core';
-import type { Command, GameConfig, GameState, Layout, Replay, Tile } from '../../src/core';
+import { createConfig, createGame, findHands, findHandsInLine, hashState, REPLAY_VERSION, run, step, twistAt } from '../../src/core';
+import type { Card, Command, GameConfig, GameState, Layout, Replay, Tile } from '../../src/core';
 
 const command: fc.Arbitrary<Command> = fc.oneof(
   {
@@ -35,6 +35,7 @@ const variant = fc.constantFrom<Partial<GameConfig>>(
   { twist: 'kelp', kelpPerRow: 2, rowTicks: 90 },
   { twist: 'ice', icePerRow: 2, rowTicks: 90 },
   { twist: 'surge', surgeInterval: 100, surgeWarningTicks: 30 },
+  { sharedRows: true, twist: 'ice', rowTicks: 90 },
 );
 const swell = fc.integer({ min: 0, max: 1000 });
 
@@ -142,6 +143,63 @@ describe('properties', () => {
       { numRuns: 30 },
     );
   });
+
+  it('deals shared rows that depend only on the seed', () => {
+    const config = createConfig({
+      sharedRows: true,
+      twistByLevel: ['none', 'kelp', 'surge', 'ice'],
+      levelCards: 3,
+      rowTicks: 40,
+      breakCost: 20,
+      crashCost: 60,
+      surgeInterval: 100,
+      surgeWarningTicks: 30,
+      kelpPerRow: 2,
+    });
+    const long = fc.array(fc.array(command, { maxLength: 3 }), { minLength: 100, maxLength: 200 });
+    /** Every row dealt, the starting ones first, with the twist that coated it. */
+    const play = (s: number, entries: Command[][]) => {
+      const state = createGame(s, config);
+      // The starting rows, bottom row dealt last, as the board holds them.
+      const rows: Card[][] = Array.from({ length: config.initialRows }, (_, i) => {
+        const from = (config.initialRows - 1 - i) * config.columns;
+        return state.board.slice(from, from + config.columns).map((tile) => tile!);
+      });
+      const coats: { twist: string; cols: string }[] = [];
+      const note = () => {
+        rows.push(state.dealt.at(-1)!);
+        const cols = state.nextRow.map((c) => (c.coat ? 1 : 0)).join('');
+        coats.push({ twist: twistAt(config, state.level), cols });
+      };
+      note();
+      for (const commands of toTicks(entries)) {
+        if (step(state, commands).some((e) => e.type === 'rowAdded')) note();
+      }
+      return { rows: rows.map((row) => row.map((c) => `${c.rank}${c.suit}`)), cards: rows, coats };
+    };
+    fc.assert(
+      fc.property(seed, long, long, (s, first, second) => {
+        const a = play(s, first);
+        const b = play(s, second);
+        const length = Math.min(a.rows.length, b.rows.length);
+        expect(a.rows.slice(0, length)).toEqual(b.rows.slice(0, length));
+        a.coats.slice(0, b.coats.length).forEach((coat, i) => {
+          if (coat.twist === b.coats[i]!.twist) expect(coat.cols).toBe(b.coats[i]!.cols);
+        });
+        // No row completes a hand on the untouched stack of all rows before it.
+        for (const { cards } of [a, b]) {
+          cards.forEach((row, i) => {
+            check(findHandsInLine(row).length === 0, `ready hand in row ${i}`);
+            row.forEach((_, col) => {
+              const column = cards.slice(0, i + 1).reverse().map((r) => ({ ...r[col]!, coat: null }));
+              check(!findHandsInLine(column).some((h) => h.start === 0), `ready hand in column of row ${i}`);
+            });
+          });
+        }
+      }),
+      { numRuns: 30 },
+    );
+  }, 20_000);
 
   it('resumes from a serialised state', () => {
     const a = createGame(9);

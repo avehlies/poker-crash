@@ -1,4 +1,7 @@
 /** Settings and progress in one versioned record. Storage may be missing or throw. */
+import { RANK_COUNT, ROW_UNITS, SUIT_COUNT, type GameState } from '../core';
+import { BEST_HANDS, type BestHand } from './bestHand';
+import { dailyConfig, type DailyResult } from './daily';
 
 export const SAVE_KEY = 'pokerCrash.save';
 export const SAVE_VERSION = 1;
@@ -28,6 +31,8 @@ export interface Progress {
   tutorialDone: boolean;
   /** The "turn your phone" note has been closed. */
   rotateDismissed: boolean;
+  /** Daily Tide results by day number. */
+  daily: Record<string, DailyResult>;
 }
 
 export interface Save {
@@ -52,6 +57,7 @@ export const defaultProgress = (): Progress => ({
   solved: [],
   tutorialDone: false,
   rotateDismissed: false,
+  daily: {},
 });
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -62,6 +68,24 @@ const oneOf = <T extends string>(value: unknown, choices: readonly T[], fallback
 const percent = (value: unknown, fallback: number) =>
   typeof value === 'number' && Number.isFinite(value) ? Math.round(Math.max(0, Math.min(100, value))) : fallback;
 const score = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0);
+
+const whole = (value: unknown) => Math.floor(score(value));
+
+function dailyResults(value: unknown): Record<string, DailyResult> {
+  const results: Record<string, DailyResult> = {};
+  for (const [day, entry] of Object.entries(record(value))) {
+    if (!/^[1-9]\d{0,5}$/.test(day) || record(entry) !== entry) continue;
+    const r = record(entry);
+    results[day] = {
+      score: whole(r.score),
+      best: Math.max(whole(r.best), whole(r.score)),
+      chain: Math.max(1, whole(r.chain)),
+      hand: BEST_HANDS.includes(r.hand as BestHand) ? (r.hand as BestHand) : null,
+      late: flag(r.late, false),
+    };
+  }
+  return results;
+}
 
 /**
  * Reads whatever was stored, field by field, so that damage to one value costs
@@ -94,6 +118,7 @@ export function migrate(stored: string | null, legacyBest: string | null = null)
       solved: Array.isArray(p.solved) ? [...new Set(p.solved.filter((id): id is string => typeof id === 'string'))] : [],
       tutorialDone: flag(p.tutorialDone, false),
       rotateDismissed: flag(p.rotateDismissed, false),
+      daily: dailyResults(p.daily),
     },
   };
 }
@@ -125,4 +150,103 @@ export function writeSave(save: Save, store: Store | null = browserStore()): voi
   } catch {
     // Kept for this visit only.
   }
+}
+
+// Unfinished Daily Tide runs, kept apart from the save ------------------------
+
+const RUNS_KEY = 'pokerCrash.dailyRuns';
+/** Bump when GameState or the dealing rules change: older runs are dropped. */
+const RUN_VERSION = 1;
+const RUNS_KEPT = 3;
+
+export interface DailyRun {
+  state: GameState;
+  bestChain: number;
+  bestHand: BestHand | null;
+  /** The run was not begun on its own day. */
+  late: boolean;
+}
+
+const natural = (value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER) =>
+  Number.isSafeInteger(value) && (value as number) >= min && (value as number) <= max;
+
+const isCard = (value: unknown) => {
+  const c = record(value);
+  return natural(c.id, 1) && natural(c.rank, 0, RANK_COUNT - 1) && natural(c.suit, 0, SUIT_COUNT - 1) &&
+    [null, 'kelp', 'ice'].includes(c.coat as null);
+};
+
+const isTile = (value: unknown) => {
+  const t = record(value);
+  return isCard(t) && ['settled', 'move', 'hang', 'fall', 'lock'].includes(t.phase as string) &&
+    natural(t.timer) && typeof t.chain === 'boolean';
+};
+
+/** Enough of a check that a damaged record cannot crash the game. */
+function isDailyState(value: unknown): value is GameState {
+  const s = record(value);
+  const config = dailyConfig();
+  const { columns, rows } = config;
+  const list = (v: unknown, length: number, item: (v: unknown) => boolean) =>
+    Array.isArray(v) && v.length === length && v.every(item);
+  const row = (v: unknown) => list(v, columns, isCard);
+  const counts = [s.tick, s.rng, s.nextId, s.cleared, s.broken, s.washed, s.score, s.swell, s.slow, s.moves];
+  const surge = record(s.surge);
+  return (
+    JSON.stringify(s.config) === JSON.stringify(config) &&
+    s.over === false &&
+    s.finished === null &&
+    typeof s.raising === 'boolean' &&
+    counts.every((n) => natural(n)) &&
+    natural(s.rise, 0, ROW_UNITS) &&
+    natural(s.level, 1) &&
+    natural(s.chain, 1) &&
+    natural(surge.timer) &&
+    natural(surge.rows) &&
+    (s.danger === null || natural(s.danger)) &&
+    list(s.board, columns * rows, (cell) => cell === null || isTile(cell)) &&
+    row(s.nextRow) &&
+    Array.isArray(s.dealt) &&
+    s.dealt.every(row)
+  );
+}
+
+/** Stored runs, the most recently saved last. */
+function storedRuns(store: Store | null): Record<string, unknown>[] {
+  try {
+    const data: unknown = JSON.parse(store?.getItem(RUNS_KEY) ?? '[]');
+    return Array.isArray(data) ? data.map(record) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeRuns(runs: unknown[], store: Store | null): void {
+  try {
+    store?.setItem(RUNS_KEY, JSON.stringify(runs));
+  } catch {
+    // Kept for this visit only.
+  }
+}
+
+export function loadRun(day: number, store: Store | null = browserStore()): DailyRun | null {
+  const run = storedRuns(store).find((r) => r.day === day);
+  if (!run || run.version !== RUN_VERSION || !isDailyState(run.state)) return null;
+  const { state, bestChain, bestHand, late } = run;
+  if (!natural(bestChain, 1) || typeof late !== 'boolean') return null;
+  if (bestHand !== null && !BEST_HANDS.includes(bestHand as BestHand)) return null;
+  return { state, bestChain: bestChain as number, bestHand: bestHand as BestHand | null, late };
+}
+
+export function saveRun(day: number, run: DailyRun, store: Store | null = browserStore()): void {
+  const others = storedRuns(store).filter((r) => r.day !== day);
+  writeRuns([...others, { ...run, version: RUN_VERSION, day }].slice(-RUNS_KEPT), store);
+}
+
+export function clearRun(day: number, store: Store | null = browserStore()): void {
+  writeRuns(storedRuns(store).filter((r) => r.day !== day), store);
+}
+
+export function clearRuns(store: Store | null = browserStore()): void {
+  writeRuns([], store);
 }

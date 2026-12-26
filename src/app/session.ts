@@ -12,6 +12,7 @@ import {
   type Replay,
   type SwellAction,
 } from '../core';
+import { bestHandOf, type BestHand } from './bestHand';
 import { clamp, followTide, moveCursor } from '../input/cursor';
 import { advanceSlide, findTile, nudge, type Slide } from '../input/slider';
 import type { Direction } from '../input/types';
@@ -21,8 +22,14 @@ export interface SessionOptions {
   config?: GameConfig;
   layout?: Layout;
   cursor?: Position;
-  /** The starting board is already made (tutorial steps). */
+  /**
+   * The starting board is already made (tutorial steps, resumed runs). The
+   * replay then does not reproduce the game.
+   */
   state?: GameState;
+  /** Carried over by a resumed run. */
+  bestChain?: number;
+  bestHand?: BestHand | null;
 }
 
 interface Snapshot {
@@ -33,7 +40,8 @@ interface Snapshot {
 }
 
 /** One game: the core state plus the cursor, the pending input and the replay. */
-export function createSession({ seed, config = createConfig(), layout, cursor: start, state: given }: SessionOptions) {
+export function createSession(options: SessionOptions) {
+  const { seed, config = createConfig(), layout, cursor: start, state: given } = options;
   const state = given ?? createGame(seed, config, layout);
   const { columns, rows } = state.config;
   /**
@@ -53,7 +61,8 @@ export function createSession({ seed, config = createConfig(), layout, cursor: s
   let slide: Slide | null = null;
   /** True while the cursor travels with a tile slid by button or key. */
   let follow = false;
-  let bestChain = 1;
+  let bestChain = options.bestChain ?? 1;
+  let bestHand = options.bestHand ?? null;
   /** Swell commands for the next tick; a break names its tile by id. */
   let powers: ({ power: 'slow' | 'crash' } | { power: 'break'; id: number })[] = [];
   const history: Snapshot[] = [];
@@ -69,6 +78,9 @@ export function createSession({ seed, config = createConfig(), layout, cursor: s
     },
     get bestChain() {
       return bestChain;
+    },
+    get bestHand() {
+      return bestHand;
     },
     get canUndo() {
       return history.length > 0;
@@ -162,6 +174,7 @@ export function createSession({ seed, config = createConfig(), layout, cursor: s
         // Stay on the same tiles as the stack shifts.
         if (event.type === 'crashed') cursor = { col: cursor.col, row: clamp(cursor.row - event.rows, rows - 1) };
         else if (event.type === 'rowAdded') cursor = followTide(cursor, rows);
+        else if (event.type === 'matched') bestHand = event.hands.reduce(bestHandOf, bestHand);
       }
       if (follow && slide) {
         const found = findTile(state, slide.id);

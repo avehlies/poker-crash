@@ -54,6 +54,8 @@ export interface GameState {
   board: (Tile | null)[];
   /** Preview of the row that will enter at the bottom. */
   nextRow: Card[];
+  /** With sharedRows, the last rows dealt (oldest first, uncoated); else empty. */
+  dealt: Card[][];
   /** Tide progress toward the next row, 0..ROW_UNITS. */
   rise: number;
   raising: boolean;
