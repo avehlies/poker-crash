@@ -1,6 +1,6 @@
 # Deploying to Amazon EC2
 
-This guide runs Poker Crash on its own EC2 server at your own domain, set up the
+This guide runs Poker Crash on its own EC2 server at pokercrash.com, set up the
 same way as [bringo](https://github.com/avehlies/bringo-terraform): one Arm
 server running k3s, with Cloudflare in front. Publishing a GitHub release
 deploys; merging to `main` doesn't.
@@ -60,23 +60,38 @@ You need Terraform 1.10 or newer, AWS CLI v2 with the
 [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html),
 `gh`, and AWS credentials allowed to create IAM, EC2, S3, ECR and SSM resources.
 
-### 1. Cloudflare
+### 1. Move DNS to Cloudflare
 
-The domain must be in a zone on Cloudflare. Use the domain itself or one level
-below it, such as `poker.example.com`, because Cloudflare's free certificate
-does not cover `a.b.example.com`.
+pokercrash.com gets its own zone in Cloudflare, separate from bringo.games. The
+same Cloudflare account can hold both.
 
-1. Copy the **Zone ID** from the zone's Overview page.
-2. Create a token under **My Profile → API Tokens → Create Token → Custom**,
-   scoped to that zone, with **Zone · DNS · Edit**, **Zone · Zone Settings ·
-   Edit** and **Zone · SSL and Certificates · Edit**.
+1. In Cloudflare: **Add a domain** → `pokercrash.com` → **Free** plan. It imports
+   any existing records and shows two nameservers. Delete imported `A`, `AAAA` or
+   `CNAME` records for `pokercrash.com` itself, which are usually the
+   registrar's parking page. Terraform adds the right one.
+2. Where you bought the domain, turn off DNSSEC if it is on, then replace the
+   nameservers with Cloudflare's two. In Namecheap that is **Domain List →
+   pokercrash.com → Manage → Nameservers → Custom DNS**. If you bought it from
+   Cloudflare, skip this step.
+3. Wait for Cloudflare's email saying the zone is active. It often takes under an
+   hour, but can take a day. To check, this should list Cloudflare's nameservers:
+
+   ```sh
+   dig +short NS pokercrash.com
+   ```
+
+4. Copy the **Zone ID** from the zone's Overview page.
+5. Create a token under **My Profile → API Tokens → Create Token → Custom**,
+   scoped to the `pokercrash.com` zone, with **Zone · DNS · Edit**, **Zone · Zone
+   Settings · Edit** and **Zone · SSL and Certificates · Edit**. bringo's token
+   won't work here, as it only covers bringo.games.
 
 ### 2. Create the server
 
 ```sh
 cd terraform/aws
 cp backend.hcl.example backend.hcl            # bucket = bringo's state bucket
-cp terraform.tfvars.example terraform.tfvars  # domain and cloudflare_zone_id
+cp terraform.tfvars.example terraform.tfvars  # cloudflare_zone_id = ...
 export CLOUDFLARE_API_TOKEN=...
 terraform init -backend-config=backend.hcl
 terraform plan
@@ -86,11 +101,8 @@ terraform apply
 The state bucket is the `bucket` in bringo-terraform's `aws/backend.hcl`. The
 state is saved under its own key, `poker-crash/aws.tfstate`.
 
-Terraform also sets the **whole zone** to Full (strict) TLS and Always Use HTTPS.
-For a name under `bringo.games`, set `manage_zone_settings = false`, because
-bringo-terraform already manages that zone. For any other zone with sites on it,
-check that they can work that way first, or also set it to `false`; the zone then
-needs to be on Full (strict) already.
+Terraform also sets the zone to Full (strict) TLS and Always Use HTTPS. Only
+`pokercrash.com` gets a DNS record, not `www.pokercrash.com`.
 
 The server installs k3s on first boot, which takes about 2 minutes. Until the
 first deploy, the site shows an error.
@@ -129,7 +141,7 @@ gh release create v1.0.0 --repo avehlies/poker-crash --target main --generate-no
 gh run watch --repo avehlies/poker-crash
 ```
 
-Then open your domain.
+Then open https://pokercrash.com.
 
 ## How a deploy works
 

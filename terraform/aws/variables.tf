@@ -4,24 +4,13 @@ variable "region" {
 }
 
 variable "domain" {
-  type        = string
-  description = "Host name the game is served on, e.g. poker.example.com. Must be in the Cloudflare zone."
-
-  validation {
-    condition     = can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$", var.domain))
-    error_message = "Give a lowercase host name only, without https:// or a path."
-  }
+  type    = string
+  default = "pokercrash.com"
 }
 
 variable "cloudflare_zone_id" {
   type        = string
   description = "Zone ID of the domain in Cloudflare."
-}
-
-variable "manage_zone_settings" {
-  type        = bool
-  default     = true
-  description = "Set the whole zone to Full (strict) TLS and always HTTPS. Set false for a zone another stack manages, such as bringo.games."
 }
 
 variable "instance_type" {

@@ -1,9 +1,7 @@
 # Copy to terraform.tfvars (gitignored).
-domain             = "poker.example.com"
-cloudflare_zone_id = "0123456789abcdef0123456789abcdef" # Cloudflare dashboard → the domain → Overview → API
-# Set false if another stack manages the zone's settings, as bringo-terraform does for bringo.games.
-# manage_zone_settings = true
+cloudflare_zone_id = "0123456789abcdef0123456789abcdef" # Cloudflare dashboard → pokercrash.com → Overview → API
 # region        = "us-east-2"
+# domain        = "pokercrash.com"
 # instance_type = "t4g.small"
 # spot          = true
 # If `gh api repos/avehlies/poker-crash/actions/oidc/customization/sub` shows "use_immutable_subject": true,
