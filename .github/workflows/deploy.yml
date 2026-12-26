@@ -1,0 +1,223 @@
+# Deploys a GitHub release to AWS once CI passes on the release's commit. See docs/deploy-ec2.md.
+#
+#   - Publishing a release (not a pre-release or a draft) deploys its tag.
+#   - The deploy applies the release, waits for the rollout, and checks that $SITE_URL/healthz answers 200. Only then
+#     does it record the release as live (s3://$DEPLOY_BUCKET/current).
+#   - If the apply or that check fails and a different release was live before, the deploy goes back to it. The job
+#     still ends as failed. A failure before the apply starts changes nothing on the server.
+#   - Running this workflow by hand on a tag redeploys that tag, e.g. to roll back:
+#       gh workflow run deploy.yml --ref v1.2.0
+#
+# Needs the `production` environment with variables AWS_REGION, AWS_ROLE_ARN, ECR_REPOSITORY_URL, DEPLOY_BUCKET and
+# SITE_URL (`terraform output github_variables_commands` in terraform/aws prints the commands).
+# The optional environment secrets PUSHOVER_APP_TOKEN and PUSHOVER_USER_KEY send a Pushover notification with the
+# version and result of each deploy; without them that step is skipped.
+name: Deploy
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  # The same checks as on pull requests, run against the tagged commit.
+  ci:
+    if: >-
+      startsWith(github.ref, 'refs/tags/') &&
+      !(github.event_name == 'release' && github.event.release.prerelease)
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  # Builds the arm64 image natively (no emulation) and pushes it to ECR.
+  build:
+    needs: ci
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04-arm
+    environment: production
+    env:
+      # docker/build-push-action otherwise uploads a build record artifact on every run.
+      DOCKER_BUILD_RECORD_UPLOAD: false
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      SHA: ${{ github.sha }}
+      IMAGE: ${{ vars.ECR_REPOSITORY_URL }}:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+
+      # Image tags are immutable in ECR, so a re-run (or a second tag on the same commit) reuses the image.
+      - name: Check for an existing image
+        id: existing
+        run: |
+          if aws ecr describe-images --repository-name poker-crash --image-ids imageTag="$SHA" >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "Image for $SHA already in ECR; skipping the build."
+          fi
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.existing.outputs.found != 'true'
+
+      # Loaded into the local Docker daemon, then tagged and pushed below.
+      - name: Build the arm64 image
+        if: steps.existing.outputs.found != 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/arm64
+          load: true
+          tags: poker-crash:build
+
+      - name: Push the image to ECR
+        if: steps.existing.outputs.found != 'true'
+        run: |
+          docker tag poker-crash:build "$IMAGE"
+          docker push "$IMAGE"
+
+  deploy:
+    needs: [ci, build]
+    # always() so the notifications below also report a failed build, which would otherwise skip this job.
+    if: always() && needs.ci.result == 'success'
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      SHA: ${{ github.sha }}
+      TAG: ${{ github.ref_name }}
+      DEPLOY_BUCKET: ${{ vars.DEPLOY_BUCKET }}
+      SITE_URL: ${{ vars.SITE_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # Fails the job (so the steps below are skipped and the notifications report a failure) if there's no image.
+      - name: Require the image build
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          if [ "$BUILD_RESULT" != "success" ]; then
+            echo "The image build finished with: $BUILD_RESULT" >&2
+            exit 1
+          fi
+
+      # The release live now, kept so a failed deploy can go back to it. Missing (the first deploy) counts as none.
+      - name: Read the previous release
+        id: previous
+        run: |
+          previous=$(aws s3 cp "s3://$DEPLOY_BUCKET/current" - 2>/dev/null | tr -d '[:space:]') || previous=""
+          echo "Previous release: ${previous:-none}"
+          echo "sha=$previous" >> "$GITHUB_OUTPUT"
+
+      - name: Render and upload the release
+        run: |
+          cd deploy/k3s/base
+          kustomize edit set image "poker-crash=${{ vars.ECR_REPOSITORY_URL }}:$SHA"
+          mkdir -p "$RUNNER_TEMP/release"
+          kustomize build . > "$RUNNER_TEMP/release/manifests.yaml"
+          cp ../host/poker-crash-deploy.sh "$RUNNER_TEMP/release/"
+          aws s3 cp --recursive "$RUNNER_TEMP/release/" "s3://$DEPLOY_BUCKET/releases/$SHA/"
+
+      # Applying is the point of no return: the rollback below only runs if this step ran.
+      - name: Note that the apply is starting
+        id: apply_started
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+
+      - name: Apply on the server
+        run: .github/scripts/ssm-apply.sh "$SHA"
+
+      # The rollout above waited for the new pods. This checks the way in: Cloudflare, the certificate and Traefik.
+      - name: Check the public site
+        run: |
+          for _ in $(seq 24); do
+            health=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$SITE_URL/healthz" || true)
+            if [ "$health" = "200" ]; then
+              echo "$SITE_URL is healthy"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Last seen: /healthz returned '$health' (wanted 200)" >&2
+          exit 1
+
+      # Only now does `current` move, so a release that failed to apply or verify is never recorded as live.
+      - name: Mark the release live
+        run: printf '%s' "$SHA" | aws s3 cp - "s3://$DEPLOY_BUCKET/current"
+
+      # If anything failed after the apply started and there is a different previous release, put it back. `current`
+      # still points at it. This step never turns the job green: the earlier failure keeps the job's status at failure,
+      # and the step itself fails if the rollback doesn't work.
+      - name: Roll back to the previous release
+        id: rollback
+        if: >-
+          failure() &&
+          steps.apply_started.outputs.started == 'true' &&
+          steps.previous.outputs.sha != '' &&
+          steps.previous.outputs.sha != github.sha
+        env:
+          PREVIOUS: ${{ steps.previous.outputs.sha }}
+        run: |
+          .github/scripts/ssm-apply.sh "$PREVIOUS"
+          ok=""
+          for _ in $(seq 24); do
+            if curl -sf -m 10 -o /dev/null "$SITE_URL/healthz"; then ok=1; break; fi
+            sleep 5
+          done
+          if [ -z "$ok" ]; then
+            echo "::error::The deploy of $TAG failed and the rollback to $PREVIOUS did not bring $SITE_URL/healthz back."
+            exit 1
+          fi
+          echo "rolled_back_to=$PREVIOUS" >> "$GITHUB_OUTPUT"
+          echo "::error::The deploy of $TAG failed and was rolled back to $PREVIOUS."
+
+      # always() so a failed or canceled deploy is reported too. A Pushover problem only warns, never fails the job.
+      - name: Send a Pushover notification
+        if: always()
+        env:
+          PUSHOVER_APP_TOKEN: ${{ secrets.PUSHOVER_APP_TOKEN }}
+          PUSHOVER_USER_KEY: ${{ secrets.PUSHOVER_USER_KEY }}
+          STATUS: ${{ job.status }}
+          ROLLED_BACK_TO: ${{ steps.rollback.outputs.rolled_back_to }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$PUSHOVER_APP_TOKEN" ] || [ -z "$PUSHOVER_USER_KEY" ]; then
+            echo "Pushover secrets not set; skipping."
+            exit 0
+          fi
+          case "$STATUS" in
+            success) icon="✅"; priority=0 ;;
+            failure) icon="❌"; priority=1 ;;
+            *) icon="⚠️"; priority=0 ;;
+          esac
+          message=$(printf 'Version: %s\nStatus: %s\nCommit: %s' "$TAG" "$STATUS" "${SHA:0:7}")
+          if [ -n "$ROLLED_BACK_TO" ]; then
+            message=$(printf '%s\nRolled back to: %s' "$message" "${ROLLED_BACK_TO:0:7}")
+          fi
+          if ! curl -sS --fail --max-time 15 https://api.pushover.net/1/messages.json \
+            --form-string "token=$PUSHOVER_APP_TOKEN" \
+            --form-string "user=$PUSHOVER_USER_KEY" \
+            --form-string "title=$icon poker-crash $TAG deploy $STATUS" \
+            --form-string "message=$message" \
+            --form-string "priority=$priority" \
+            --form-string "url=$RUN_URL" \
+            --form-string "url_title=Open the workflow run"; then
+            echo "::warning::Could not send the Pushover notification."
+          fi
+          exit 0

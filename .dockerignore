@@ -13,3 +13,4 @@ Dockerfile
 compose*.yaml
 deploy
 docs
+terraform

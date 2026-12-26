@@ -1,191 +1,211 @@
 # Deploying to Amazon EC2
 
-This guide puts Poker Crash on its own small server in AWS, at your own domain
-with HTTPS. The Terraform is in [`deploy/ec2`](../deploy/ec2).
+This guide runs Poker Crash on its own EC2 server at your own domain, set up the
+same way as [bringo](https://github.com/avehlies/bringo-terraform): one Arm
+server running k3s, with Cloudflare in front. Publishing a GitHub release
+deploys; merging to `main` doesn't.
 
 ```
-your computer ──docker push──> ECR ──docker pull──┐
-                                                  v
-player ──HTTPS──> fixed address ──> EC2: Caddy ──HTTP──> poker-crash
+player ──► Cloudflare (DNS, TLS, proxy; free)
+              │  HTTPS, Origin CA certificate; port 443 open to Cloudflare's IP ranges only
+              ▼
+   EC2 t4g.small, us-east-2 · k3s
+   Traefik ingress ──► web ×2 (nginx serving the game)
 ```
 
-| Part | What it is for |
+| Path | What |
 | --- | --- |
-| EC2 instance | Ubuntu 24.04 on a `t4g.micro`, running the game and Caddy in Docker |
-| Caddy | Gets and renews the HTTPS certificate, and redirects HTTP to HTTPS |
-| Elastic IP | An address that stays the same if the server is replaced |
-| ECR repository | Holds the images, so the server needs no access to this repository |
-| Session Manager | A shell on the server without SSH, keys or an open port |
-| VPC and security group | A separate network, open only on ports 80 and 443 |
+| `terraform/aws/` | EC2 and Elastic IP, security group, IAM (server role, GitHub OIDC deploy role), ECR, the release bucket, the origin certificate, and Cloudflare DNS and TLS |
+| `deploy/k3s/base/` | Kubernetes manifests (kustomize) |
+| `deploy/k3s/host/poker-crash-deploy.sh` | Runs on the server: syncs the certificate and ECR login, applies a release, waits for the rollout |
+| `.github/workflows/deploy.yml` | On a published release: runs CI, builds the arm64 image, pushes it to ECR, deploys through SSM Run Command |
 
-HTTPS is not optional: browsers allow offline play and installing only over
-HTTPS, and may hide controllers from pages without it. That is why you need a
-domain.
+HTTPS matters: browsers allow offline play and installing only over HTTPS, and
+may hide controllers from pages without it.
 
-## Cost
+## What differs from bringo
 
-About **$10.60 a month** in `us-east-1` at on-demand prices, before tax:
+- The Terraform is in this repository, and you apply it yourself. There is no
+  workflow that plans or applies it.
+- There is no `bootstrap/`. It uses the state bucket, budget alert and GitHub
+  OIDC provider that bringo-terraform already made, so it goes in the same AWS
+  account. For a different account, see
+  [Using another AWS account](#using-another-aws-account).
+- There is no Valkey, Grafana, Discord feed or uptime alarm. The game is a static
+  site with no secrets of its own.
 
-| Item | Per month |
+## Monthly cost (us-east-2)
+
+| Item | Cost |
 | --- | --- |
-| `t4g.micro`, $0.0084 an hour | $6.13 |
-| Public IPv4 address, $0.005 an hour | $3.65 |
-| 10 GB `gp3` disk, $0.08 a GB | $0.80 |
+| t4g.small Spot | about $4-5 (on-demand would be $12.26) |
+| Elastic IP | $3.65 |
+| 12 GB gp3 disk | $0.96 |
+| ECR, S3, Parameter Store | a few cents |
+| Cloudflare | $0 |
+| **Total** | **about $9-10** |
 
-Image storage and traffic are extra, and should be small for a game this size.
-Prices were looked up in December 2026 and vary by region, so check the
-[AWS calculator](https://calculator.aws/). To stop paying, see
-[Removing everything](#removing-everything).
+These are the figures from bringo-terraform's README, and come on top of what
+bringo costs. **bringo's budget alert covers the whole AWS account,** so raise
+`monthly_budget_usd` there or it will go off.
 
-## Before you start
+A Spot server stops when AWS needs the capacity and starts again when there is
+some. The site is down in between, though players who have opened the game before
+can keep playing offline. Set `spot = false` in `terraform.tfvars` to avoid that
+for about $8 more. Changing it replaces the server.
 
-You need:
+## One-time setup
 
-- An AWS account, and credentials on your computer that may manage EC2, VPC,
-  ECR, IAM and Systems Manager (and Route 53, if you use it). Check with
-  `aws sts get-caller-identity`.
-- [Terraform](https://developer.hashicorp.com/terraform/install) 1.7 or newer.
-- The [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html).
-- Git, and Docker with Buildx (included in Docker Desktop), running.
-- A domain or subdomain, such as `poker.example.com`.
+You need Terraform 1.10 or newer, AWS CLI v2 with the
+[Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html),
+`gh`, and AWS credentials allowed to create IAM, EC2, S3, ECR and SSM resources.
 
-The scripts need Bash. On Windows, use WSL.
+### 1. Cloudflare
 
-## 1. Choose your settings
+The domain must be in a zone on Cloudflare. Use the domain itself or one level
+below it, such as `poker.example.com`, because Cloudflare's free certificate
+does not cover `a.b.example.com`.
+
+1. Copy the **Zone ID** from the zone's Overview page.
+2. Create a token under **My Profile → API Tokens → Create Token → Custom**,
+   scoped to that zone, with **Zone · DNS · Edit**, **Zone · Zone Settings ·
+   Edit** and **Zone · SSL and Certificates · Edit**.
+
+### 2. Create the server
 
 ```sh
-cd deploy/ec2
-cp terraform.tfvars.example terraform.tfvars
-```
-
-Set `domain_name` in `terraform.tfvars`. If the domain is in Route 53, also set
-`route53_zone_id`, and Terraform adds the DNS record for you. The other settings
-are described in [`variables.tf`](../deploy/ec2/variables.tf).
-
-## 2. Create the server
-
-```sh
-terraform init
+cd terraform/aws
+cp backend.hcl.example backend.hcl            # bucket = bringo's state bucket
+cp terraform.tfvars.example terraform.tfvars  # domain and cloudflare_zone_id
+export CLOUDFLARE_API_TOKEN=...
+terraform init -backend-config=backend.hcl
+terraform plan
 terraform apply
 ```
 
-Read the plan, then answer `yes`. From here on AWS charges you.
+The state bucket is the `bucket` in bringo-terraform's `aws/backend.hcl`. The
+state is saved under its own key, `poker-crash/aws.tfstate`.
 
-## 3. Point the domain at it
+Terraform also sets the **whole zone** to Full (strict) TLS and Always Use HTTPS.
+For a name under `bringo.games`, set `manage_zone_settings = false`, because
+bringo-terraform already manages that zone. For any other zone with sites on it,
+check that they can work that way first, or also set it to `false`; the zone then
+needs to be on Full (strict) already.
 
-Skip this if you set `route53_zone_id`. Otherwise add this record where your DNS
-is managed:
+The server installs k3s on first boot, which takes about 2 minutes. Until the
+first deploy, the site shows an error.
 
-| Type | Name | Value |
-| --- | --- | --- |
-| `A` | your domain, such as `poker.example.com` | the `public_ip` that Terraform printed |
+### 3. GitHub
 
-There should be no `AAAA` record, as the server has no IPv6 address. With
-Cloudflare, set the record to "DNS only".
-
-Check it before you go on. This should print the same address:
-
-```sh
-dig +short poker.example.com
-```
-
-## 4. Deploy the game
+From `terraform/aws`:
 
 ```sh
-./deploy.sh
+gh api -X PUT repos/avehlies/poker-crash/environments/production
+terraform output -raw github_variables_commands | sh
 ```
 
-It builds the image for the server's Arm processor, pushes it to ECR, and tells
-the server to switch to it. The first time, it also waits for the server to
-finish installing Docker, which takes a few minutes.
-
-Open `https://` and your domain. The certificate can take a minute.
-
-## Updating
+Check how GitHub identifies this repository to AWS:
 
 ```sh
-git pull
-deploy/ec2/deploy.sh
+gh api repos/avehlies/poker-crash/actions/oidc/customization/sub
 ```
 
-The site is away for a few seconds while the container is replaced. If the new
-one does not become healthy, the server goes back to the one before it.
+If that shows `"use_immutable_subject": true`, copy `sub_claim_prefix` into
+`terraform.tfvars` as `github_oidc_sub_prefix`, and run `terraform apply` again.
+Without it, AWS refuses the Deploy workflow.
 
-Each image is tagged with its commit, and the 10 newest are kept. To go back to
-an earlier one:
+Optional: for a Pushover message after each deploy, set the same secrets as
+bringo:
 
 ```sh
-aws ecr list-images --repository-name poker-crash --query 'imageIds[].imageTag'
-deploy/ec2/deploy.sh 0b0965412345
+gh secret set PUSHOVER_APP_TOKEN --repo avehlies/poker-crash --env production
+gh secret set PUSHOVER_USER_KEY --repo avehlies/poker-crash --env production
 ```
+
+### 4. First deploy
+
+```sh
+gh release create v1.0.0 --repo avehlies/poker-crash --target main --generate-notes
+gh run watch --repo avehlies/poker-crash
+```
+
+Then open your domain.
+
+## How a deploy works
+
+1. Publishing a release runs the usual CI checks on the tagged commit.
+   Pre-releases and drafts don't deploy.
+2. The workflow builds the `linux/arm64` image and pushes it to ECR, tagged with
+   the commit SHA. If that image is already there, it skips the build.
+3. It uploads the rendered manifests and `poker-crash-deploy.sh` to
+   `s3://poker-crash-deploy-…/releases/<sha>/`, and runs the script on the server
+   through SSM.
+4. New pods start before old ones stop, so the site stays up.
+5. It checks `/healthz` through Cloudflare, then writes the SHA to
+   `s3://…/current`. If the apply or the check fails, it goes back to the release
+   that was live before, and the job still ends as failed.
 
 Players keep the old version until they have closed every tab of it, as the game
 works offline.
 
-## Looking after the server
-
-Ubuntu installs its security updates by itself, and restarts at 09:00 UTC when
-one needs it. `deploy.sh` also fetches the newest Caddy 2.
-
-To open a shell, install the
-[Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html),
-then run this in `deploy/ec2`:
+**Rolling back:** run Deploy on an earlier tag. The last 10 images are kept, and
+an older one is rebuilt.
 
 ```sh
-aws ssm start-session --region "$(terraform output -raw region)" --target "$(terraform output -raw instance_id)"
+gh workflow run deploy.yml --repo avehlies/poker-crash --ref v1.0.0
 ```
 
-On the server, everything is in `/opt/poker-crash`:
+## Day to day
+
+**Changing the infrastructure:** edit `terraform/aws`, then `terraform plan` and
+`terraform apply`. If `user_data.sh.tftpl` changed, this replaces the server, and
+the new one deploys the live release by itself.
+
+**Shell on the server** (no SSH, no port 22), from `terraform/aws`:
 
 ```sh
-cd /opt/poker-crash
-sudo docker compose ps
-sudo docker compose logs --tail 50 caddy
+aws ssm start-session --region us-east-2 --target "$(terraform output -raw instance_id)"
 ```
 
-**Replacing the server.** Nothing on it needs a backup. To start over on the
-newest Ubuntu image, with the same address and the last deployed game:
+Then, on the server:
 
 ```sh
-terraform apply -replace=aws_instance.web
+sudo -i
+kubectl -n poker-crash get pods
+kubectl -n poker-crash logs deployment/web
 ```
 
-The site is away for a few minutes. Terraform also does this by itself when you
-change the domain or a file in `deploy/ec2/files`, and says so in the plan. The
-new server asks for a new certificate, and Let's Encrypt gives out only
-[five a week](https://letsencrypt.org/docs/rate-limits/) for the same name, so
-don't do it over and over.
-
-**Terraform's state** is in `deploy/ec2/terraform.tfstate` on your computer. Git
-ignores it, and without it Terraform no longer knows what it made, so back it up
-or keep it in S3 with the `backend` block in
-[`versions.tf`](../deploy/ec2/versions.tf).
-
-## If something goes wrong
-
-**The browser can't connect, or warns about the certificate.** Check that
-`dig +short` gives the server's address, then read Caddy's log as shown above.
-Caddy needs DNS to be right before it can get a certificate. It keeps trying,
-but waits longer each time, so after fixing DNS run
-`sudo docker compose restart caddy`.
-
-**`deploy.sh` says Session Manager cannot reach the server.** It may still be
-starting, so try again in a few minutes. If it stays that way, look at the
-server's boot log in the EC2 console, under Actions > Monitor and troubleshoot >
-Get system log.
-
-**`deploy.sh` fails on the server.** Its output is printed. If Docker is missing,
-first boot failed: open a shell and read `/var/log/cloud-init-output.log`.
-
-**The page says 502.** Caddy runs but the game does not. Look at
-`sudo docker compose logs poker-crash`, or go back to an earlier image.
-
-## Removing everything
+**Tearing it down:**
 
 ```sh
 terraform destroy
 ```
 
-This deletes the server, its address, the network and all images, and charges
-stop. If you added the DNS record yourself, delete it too, because AWS may give
-the address to someone else.
+This removes everything in `terraform/aws`, including the images and releases,
+and leaves bringo alone. Check in the EC2 console that the Spot request is gone
+too, as an open one can start a new server.
+
+## If something goes wrong
+
+**"Assuming role with OIDC" keeps retrying.** The subject prefix is missing or
+wrong. See [step 3](#3-github).
+
+**Terraform says the OIDC provider was not found.** The account has none. Set
+`create_github_oidc_provider = true`.
+
+**Cloudflare shows error 521 or 522.** The server is not answering. It may be
+starting, or a Spot server may be stopped. Check its state in the EC2 console.
+
+**Cloudflare shows error 526.** The server is up but has no valid certificate,
+which is normal before the first deploy. Afterwards, run
+`poker-crash-deploy secrets` on the server as root.
+
+**The site shows 404 or 503.** Nothing is deployed, or the pods are not ready.
+Look at the pods as shown above. If k3s itself is missing, read
+`/var/log/poker-crash-bootstrap.log`.
+
+## Using another AWS account
+
+In an account without bringo, first apply a copy of bringo-terraform's
+`bootstrap/` for a state bucket and a budget alert. Put its `state_bucket` output
+in `backend.hcl`, and set `create_github_oidc_provider = true`.

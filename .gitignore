@@ -6,8 +6,12 @@ coverage/
 test-results/
 playwright-report/
 .env
+
+# Terraform
 .terraform/
 *.tfstate
 *.tfstate.*
 *.tfvars
-*.tfplan
+!*.tfvars.example
+backend.hcl
+crash.log

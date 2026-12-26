@@ -1,0 +1,13 @@
+# Copy to terraform.tfvars (gitignored).
+domain             = "poker.example.com"
+cloudflare_zone_id = "0123456789abcdef0123456789abcdef" # Cloudflare dashboard → the domain → Overview → API
+# Set false if another stack manages the zone's settings, as bringo-terraform does for bringo.games.
+# manage_zone_settings = true
+# region        = "us-east-2"
+# instance_type = "t4g.small"
+# spot          = true
+# If `gh api repos/avehlies/poker-crash/actions/oidc/customization/sub` shows "use_immutable_subject": true,
+# copy its sub_claim_prefix here:
+# github_oidc_sub_prefix = "repo:owner@123/name@456"
+# Set true if this AWS account has no token.actions.githubusercontent.com OIDC provider yet.
+# create_github_oidc_provider = false

@@ -3,6 +3,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Deploy runs these checks against a release's commit before shipping it.
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -30,14 +32,11 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
   terraform:
+    name: Terraform (fmt + validate)
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: deploy/ec2
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
       - run: terraform fmt -check -recursive
-      - run: terraform init -backend=false -input=false
-      - run: terraform validate
-      - run: terraform test
+      - run: terraform -chdir=terraform/aws init -backend=false -lockfile=readonly
+      - run: terraform -chdir=terraform/aws validate

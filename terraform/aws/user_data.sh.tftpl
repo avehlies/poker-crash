@@ -1,0 +1,31 @@
+#!/bin/bash
+# First-boot setup for the poker-crash k3s server. Rendered by Terraform's templatefile(), so shell variables
+# are written without braces here.
+set -euxo pipefail
+exec > >(tee -a /var/log/poker-crash-bootstrap.log) 2>&1
+
+dnf install -y jq
+
+# 1 GB of swap: headroom for image pulls and rollouts on a 2 GB box.
+if [ ! -f /swapfile ]; then
+  fallocate -l 1G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  swapon /swapfile
+fi
+
+# The kubelet refuses to start with swap on unless told it's fine.
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION='${k3s_version}' sh -s - server \
+  --write-kubeconfig-mode 0600 \
+  --kubelet-arg=fail-swap-on=false
+
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+until /usr/local/bin/kubectl get nodes 2>/dev/null | grep -q ' Ready'; do sleep 5; done
+
+# A rebuilt server redeploys whatever was live before.
+if sha=$(aws s3 cp s3://${deploy_bucket}/current - 2>/dev/null); then
+  dir=/opt/poker-crash/releases/$sha
+  aws s3 cp --recursive "s3://${deploy_bucket}/releases/$sha/" "$dir/"
+  bash "$dir/poker-crash-deploy.sh" apply "$dir"
+fi
