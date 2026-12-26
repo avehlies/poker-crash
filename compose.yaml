@@ -1,0 +1,17 @@
+# Builds the game and serves it on http://<this machine>:8080.
+# Use compose.npm.yaml as well to join Nginx Proxy Manager's Docker network.
+services:
+  poker-crash:
+    build: .
+    image: poker-crash:local
+    container_name: poker-crash
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "${POKER_CRASH_PORT:-8080}:8080"
