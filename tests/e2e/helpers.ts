@@ -107,3 +107,13 @@ export const overflow = (page: Page) =>
     }
     return out;
   });
+
+/** Fixes the date, and nothing else about the clock, before the page loads. */
+export const setDate = (page: Page, date: string) => page.clock.setFixedTime(new Date(`${date}T12:00:00`));
+
+/** Puts a sprint's clock at its last tick and plays it out. */
+export const finishTimed = (page: Page) =>
+  page.evaluate(() => {
+    window.__pokerCrash.getState().tick = 10799;
+    window.__pokerCrash.step(600);
+  });

@@ -96,6 +96,7 @@ export const PAGE = `
      ${keeper('title')}
      <p class="tagline">The tide is bringing in sea glass. Slide it into poker hands before it reaches the top.</p>
      <div class="menu">
+       ${button('daily', '<span id="daily-name">Daily Tide</span><small id="daily-line"></small>', ' class="lead"')}
        ${button('endless', 'Endless')}${button('sprint', 'Sprint (3 min)')}
        ${button('puzzles', 'Puzzles')}${button('learn', 'Learn')}
        ${button('howto', 'How to play')}${button('settings', 'Settings')}
@@ -129,10 +130,29 @@ export const PAGE = `
   ${panel(
     'confirm',
     'Reset progress?',
-    `<h2>Reset progress?</h2><p>Best scores, solved puzzles and the tutorial mark will be washed away. Settings stay.</p>
+    `<h2>Reset progress?</h2><p>Best scores, solved puzzles, Daily Tide results, streaks and the tutorial mark will be washed away. Settings stay.</p>
      ${button('back', 'Keep them')}${button('confirm-reset', 'Yes, reset')}`,
   )}
   ${panel('puzzles', 'Puzzles', `<h2>Puzzles</h2><div id="puzzle-grid"></div>${button('back', 'Back')}`)}
+  ${panel(
+    'daily',
+    'Daily Tide',
+    `<div class="daily-info">
+       <h2 id="daily-title"></h2>
+       <p id="daily-date"></p>
+       <p id="daily-state" aria-live="polite"></p>
+       ${button('daily-play', 'Play', ' id="daily-play" class="lead"')}
+       <dl class="results" id="daily-stats"></dl>
+     </div>
+     <div class="calendar">
+       <div class="month">
+         ${button('month-prev', '‹', ' aria-label="Previous month"')}<h3 id="month-name"></h3>${button('month-next', '›', ' aria-label="Next month"')}
+       </div>
+       <div class="week" aria-hidden="true">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d) => `<span>${d}</span>`).join('')}</div>
+       <div class="week" id="days"></div>
+     </div>
+     ${button('back', 'Back')}`,
+  )}
   ${panel('paused', 'Paused', `<h2>Paused</h2><div class="menu" id="pause-menu"></div>`)}
   ${panel(
     'over',

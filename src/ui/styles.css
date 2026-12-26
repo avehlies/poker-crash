@@ -294,6 +294,7 @@ td:last-child { text-align: right; white-space: nowrap; }
   #app[data-swell] .controls button { min-height: 66px; }
   #app[data-swell] .controls .hint, #app[data-swell] .swell-meter { grid-column: 1 / -1; }
   #app[data-swell][data-mode='endless'] .controls #raise, #app[data-swell][data-mode='sprint'] .controls #raise,
+  #app[data-swell][data-mode='daily'] .controls #raise,
   #app[data-swell] .controls #pause { grid-column: 1 / -1; min-height: 46px; }
   .power small { display: block; }
   .swell-meter { height: 20px; }
@@ -331,7 +332,7 @@ td:last-child { text-align: right; white-space: nowrap; }
 
 /* HUD per mode. */
 #coach { display: none; }
-#app[data-mode='sprint'] .hud .level { display: none; }
+#app[data-mode='sprint'] .hud .level, #app[data-mode='daily'] .hud .level { display: none; }
 #app[data-mode='puzzle'] .hud > :not(#coach), #app[data-mode='tutorial'] .hud > :not(#coach) { display: none; }
 #app[data-mode='puzzle'] #coach, #app[data-mode='tutorial'] #coach { display: flex; }
 #app[data-mode='puzzle'] .hud, #app[data-mode='tutorial'] .hud { display: flex; flex-direction: column; justify-content: center; }
@@ -411,6 +412,71 @@ input:focus { outline: 4px solid var(--warm); outline-offset: 2px; border-radius
 .controls-table { font-size: 0.7rem; }
 .controls-table td:last-child { text-align: left; white-space: normal; }
 
+/* Daily Tide: its button leads the title menu, and its screen. */
+button.lead { background: #1d7280; border-color: var(--accent); }
+button.lead:hover:not(:disabled) { background: #238494; }
+.menu button.lead { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 1.1rem; }
+.lead small { font-size: 0.78rem; font-weight: 600; color: var(--warm); }
+button.lead:active:not(:disabled), button.lead:active small { background: var(--accent); color: var(--deep); }
+
+.daily-info, .calendar { display: flex; flex-direction: column; gap: 8px; }
+.daily-info > * { margin: 0; }
+#daily-date { font-weight: 700; color: var(--accent); }
+#daily-state { min-height: 2.6em; font-size: 0.92rem; line-height: 1.3; text-wrap: balance; }
+/* Room for the focus ring. */
+#daily-play { margin: 3px 0; }
+#app #daily-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#daily-stats .stat { display: flex; flex-direction: column; justify-content: space-between; }
+#daily-stats dt { letter-spacing: 0.04em; }
+#daily-stats dd { font-size: 1.25rem; }
+.calendar { gap: 4px; }
+.month { display: flex; align-items: center; justify-content: space-between; }
+.month h3 { margin: 0; font-size: 1rem; }
+.month button { width: 56px; min-height: 44px; padding: 0; font-size: 1.4rem; line-height: 1; }
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.week span { font-size: 0.68rem; font-weight: 700; color: var(--accent); }
+/* Played is filled, played late only outlined, both ticked; today has a dot. */
+#days button {
+  position: relative;
+  min-height: 44px;
+  padding: 0;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  background: rgba(142, 232, 208, 0.08);
+  border-color: transparent;
+  border-radius: 10px;
+  box-shadow: none;
+}
+#days button:hover:not(:disabled) { background: rgba(142, 232, 208, 0.22); }
+#days button[data-state='played'] { background: #2f7d63; border-color: #2f7d63; }
+#days button[data-state='late'] { background: none; border-color: var(--accent); }
+#days button[data-state='played']::after, #days button[data-state='late']::after {
+  content: '✓';
+  position: absolute;
+  top: 0;
+  right: 3px;
+  font-size: 0.66rem;
+}
+#days button[aria-current]::before {
+  content: '';
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  background: var(--warm);
+  border-radius: 50%;
+}
+#days button[aria-pressed='true'] { border: 3px solid var(--foam); }
+#days button:disabled { color: #6f939a; background: none; border-color: transparent; }
+#days button:focus { box-shadow: 0 0 0 8px rgba(3, 20, 30, 0.85); z-index: 1; }
+
+/* Portrait phones: seven columns of thumb-sized days. */
+@media (max-width: 420px) {
+  .panel[data-screen='daily'] { padding: 14px 10px; }
+}
+
 /* Portrait phones: room for the two tables. */
 @media (max-width: 420px) {
   .panel[data-screen='howto'] { padding: 14px 10px; }
@@ -441,6 +507,16 @@ input:focus { outline: 4px solid var(--warm); outline-offset: 2px; border-radius
   .panel[data-screen='title'] > .best-line { grid-column: 1 / -1; }
   .panel[data-screen='title'] .tagline { font-size: 0.8rem; }
   .panel[data-screen='settings'], .panel[data-screen='puzzles'] { width: min(100%, 720px); }
+  .panel[data-screen='daily'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    width: min(100%, 760px);
+    column-gap: 18px;
+  }
+  .daily-info { gap: 6px; }
+  .calendar { grid-column: 2; grid-row: 1 / span 2; }
+  .panel[data-screen='daily'] > [data-action='back'] { align-self: end; }
   #puzzle-grid { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 8px; }
   #puzzle-grid h3 { margin: 0; text-align: right; }
   .puzzle-row { grid-template-columns: repeat(9, minmax(44px, 1fr)); gap: 4px; }
@@ -454,6 +530,14 @@ input:focus { outline: 4px solid var(--warm); outline-offset: 2px; border-radius
   .swell-fill { transition: width 0.15s linear; }
 }
 #app[data-still] * { transition: none !important; }
+
+/* Short portrait phones: a smaller logo and keeper keep the whole title in view. */
+@media (max-aspect-ratio: 1/1) and (max-height: 750px) {
+  .panel[data-screen='title'] { gap: 7px; padding: 12px 18px; }
+  .panel[data-screen='title'] .logo { max-height: 128px; }
+  .panel[data-screen='title'] .keeper .pim-slot { width: 52px; height: 62px; }
+  .panel[data-screen='title'] .tagline { font-size: 0.9rem; }
+}
 
 /* Short portrait phones: keep the coach small. */
 @media (max-aspect-ratio: 1/1) and (max-height: 750px) {
