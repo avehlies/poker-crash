@@ -10,13 +10,16 @@ import { TUTORIAL } from '../levels/tutorial';
 import { createScene, handName } from '../render/scene';
 import type { PlayMode } from '../ui/hints';
 import { createUi, type MenuItem, type Screen } from '../ui/ui';
+import { currentDay, dailyConfig, dailySeed, dailyTheme, isLate, recordDaily, stepMonth, streaks, type Month } from './daily';
+import { dailyView, handLabel, monthOf, resultLine, titleLine } from './dailyView';
 import { vibrate } from './feedback';
 import { createAccumulator } from './loop';
 import { newSeed } from './platform';
 import { nextPuzzle, unlockedPuzzles } from './puzzles';
 import { canFullscreen, createWakeLock, toggleFullscreen } from './pwa';
-import { defaultProgress, loadSave, writeSave } from './save';
+import { clearRun, clearRuns, defaultProgress, loadRun, loadSave, saveRun, writeSave } from './save';
 import { createSession, type Session } from './session';
+import { formatScore } from './share';
 import { atRest, canStillPass, instructionFor, newStepGame, passes, swellTargetId, type Verdict } from './tutorial';
 
 /** The Endless twists by level, taken from the level themes. */
@@ -37,6 +40,9 @@ const MENU_DRAW_MS = 80;
 /** With `?debug`, `&draw=60000` spaces out all drawing, for machines with no GPU. */
 const debugParams = new URLSearchParams(location.search);
 const DEBUG_DRAW_MS = debugParams.has('debug') ? Number(debugParams.get('draw')) || 0 : 0;
+/** The clock that says which day it is, and so which Daily Tide. */
+const today = () => new Date();
+const todayDay = () => currentDay(today());
 
 export async function startApp(root: HTMLElement) {
   const { save, first } = loadSave();
@@ -50,6 +56,12 @@ export async function startApp(root: HTMLElement) {
   let mode: PlayMode = 'endless';
   let session: Session;
   let puzzle: Puzzle | null = null;
+  /** The Daily Tide being played. `late` is fixed when its counted run starts. */
+  const daily = { day: 1, practice: false, late: false };
+  /** The Daily Tide screen: its day and month, and the day it took for today. */
+  const page: { selected: number; month: Month; today: number } = { selected: 1, month: monthOf(1), today: 1 };
+  /** An earlier Daily Tide just left, which its screen opens on next. */
+  let leftDaily: number | null = null;
   const tutorial = { index: 0, verdict: 'playing' as Verdict, wait: 0, target: null as number | null, dirty: false };
   /** Where "Back" leaves How to play and Settings for. */
   const from: { howto: Screen; settings: Screen } = { howto: 'title', settings: 'title' };
@@ -73,7 +85,7 @@ export async function startApp(root: HTMLElement) {
   const raiseKeys = new Set<string>();
   let raisePointer: number | null = null;
   let raisePad = false;
-  const tide = () => mode === 'endless' || mode === 'sprint';
+  const tide = () => mode === 'endless' || mode === 'sprint' || mode === 'daily';
   const raiseHeld = () => tide() && (raiseKeys.size > 0 || raisePointer !== null || raisePad);
 
   function releaseHolds() {
@@ -93,6 +105,7 @@ export async function startApp(root: HTMLElement) {
     releaseHolds();
     setArmed(false);
     root.classList.toggle('veiled', next !== 'playing' && next !== 'over');
+    if (next === 'title') refreshDailyButton();
     ui.show(next, focus);
     wakeLock.set(next === 'playing');
     if (next === 'paused') audio.pause();
@@ -127,6 +140,55 @@ export async function startApp(root: HTMLElement) {
     );
   }
 
+  // Daily Tide screen ----------------------------------------------------------
+
+  function refreshDailyButton() {
+    const day = todayDay();
+    const results = save.progress.daily;
+    const result = results[day];
+    ui.dailyButton(day, titleLine(result, !result && !!loadRun(day), streaks(results, day).current));
+  }
+
+  function renderDaily() {
+    const { selected, month } = page;
+    const run = save.progress.daily[selected] ? null : loadRun(selected);
+    ui.daily(dailyView(save.progress.daily, { today: page.today, selected, month, run }));
+  }
+
+  function selectDay(day: number) {
+    page.selected = day;
+    page.month = monthOf(day);
+    renderDaily();
+  }
+
+  function openDaily() {
+    page.today = todayDay();
+    selectDay(leftDaily ?? page.today);
+    leftDaily = null;
+    show('daily', 'daily-play');
+  }
+
+  function turnMonth(delta: -1 | 1) {
+    const month = stepMonth(page.month, delta, page.today);
+    if (!month) return;
+    page.month = month;
+    renderDaily();
+    // Stay on the arrow, unless that was the last month its way.
+    const [same, other] = delta < 0 ? ['month-prev', 'month-next'] : ['month-next', 'month-prev'];
+    ui.focus(stepMonth(month, delta, page.today) ? same : other);
+  }
+
+  /** The page was hidden, perhaps over midnight. */
+  function refreshDay() {
+    if (screen === 'title') refreshDailyButton();
+    else if (screen === 'daily' && todayDay() !== page.today) {
+      const wasToday = page.selected === page.today;
+      page.today = todayDay();
+      selectDay(wasToday ? page.today : page.selected);
+      ui.focus('daily-play');
+    }
+  }
+
   // Starting games -------------------------------------------------------------
 
   function setTheme(id: ThemeId) {
@@ -141,6 +203,7 @@ export async function startApp(root: HTMLElement) {
     mode = next;
     session = made;
     bannerTicks = pimTicks = 0;
+    leftDaily = null;
     scene.reset(session.state);
     ui.setMode(mode, hasSwell());
     ui.banner(null);
@@ -156,10 +219,32 @@ export async function startApp(root: HTMLElement) {
   }
 
   function startRun(next: 'endless' | 'sprint') {
-    const config = createConfig(next === 'endless' ? { twistByLevel: [...TWISTS] } : { mode: 'sprint' });
+    // Rows that depend only on the seed, so a friend can be dealt the same tiles.
+    const config = createConfig({
+      sharedRows: true,
+      ...(next === 'endless' ? { twistByLevel: [...TWISTS] } : { mode: 'sprint' }),
+    });
     begin(next, createSession({ seed: newSeed(), config }));
     setTheme('lowTide');
     play();
+  }
+
+  /** The first finished run of a day counts; an unfinished one is resumed. Later runs are practice. */
+  function startDaily(day: number) {
+    const practice = !!save.progress.daily[day];
+    const run = practice ? null : loadRun(day);
+    Object.assign(daily, { day, practice, late: run ? run.late : isLate(day, todayDay()) });
+    const { state, bestChain, bestHand } = run ?? {};
+    begin('daily', createSession({ seed: dailySeed(day), config: dailyConfig(), state, bestChain, bestHand }));
+    setTheme(dailyTheme(day));
+    play();
+  }
+
+  /** Keeps the counted run, to be resumed after a reload or a quit. */
+  function keepRun() {
+    if (mode !== 'daily' || daily.practice || session.state.over) return;
+    const { state, bestChain, bestHand } = session;
+    saveRun(daily.day, { state, bestChain, bestHand, late: daily.late });
   }
 
   function startPuzzle(id: string) {
@@ -187,17 +272,21 @@ export async function startApp(root: HTMLElement) {
   function restart() {
     if (mode === 'puzzle') startPuzzle(puzzle!.id);
     else if (mode === 'tutorial') startStep(tutorial.index);
+    else if (mode === 'daily') startDaily(daily.day);
     else startRun(mode);
   }
 
-  function quit(to: 'title' | 'puzzles' = 'title') {
+  function quit(to: 'title' | 'puzzles' | 'daily' = 'title') {
     const last = mode;
+    // Its screen opens on today anyway, so only an earlier tide needs remembering. pause() has kept the run.
+    if (last === 'daily' && (screen === 'paused' || screen === 'over') && daily.day !== todayDay()) leftDaily = daily.day;
     setTheme('lowTide');
     audio.setDanger(false);
     audio.setIntensity(0);
     refreshMenus();
     ui.setPim('idle', 'Hello! Mind the tide.');
     if (to === 'puzzles') show('puzzles', puzzle?.id);
+    else if (to === 'daily') openDaily();
     else show('title', last === 'tutorial' ? 'learn' : last === 'puzzle' ? 'puzzles' : last);
   }
 
@@ -254,6 +343,36 @@ export async function startApp(root: HTMLElement) {
         { action: 'quit', label: 'Title' },
       ],
       announce: `${sprintDone ? 'Time is up.' : 'Game over.'} Score ${score}, best score ${best}.`,
+    });
+  }
+
+  function finishDaily(timeUp: boolean) {
+    const { day, late } = daily;
+    const { score } = session.state;
+    const { bestChain: chain, bestHand: hand } = session;
+    const results = save.progress.daily;
+    const counted = recordDaily(results, day, { score, chain, hand }, late) === 'counted';
+    clearRun(day);
+    const standing = results[day]!.score;
+    const { current } = streaks(results, todayDay());
+    end({
+      title: timeUp ? 'Time!' : 'The tide won',
+      mood: timeUp ? 'amazed' : 'defeated',
+      line: resultLine(counted, late, current, standing),
+      stats: [
+        ['Score', formatScore(score)],
+        ['Best hand', handLabel(hand)],
+        ['Best chain', chain > 1 ? `×${chain}` : '–'],
+        counted ? ['Streak', current] : ['Your daily score', formatScore(standing)],
+      ],
+      items: [
+        { action: 'daily-calendar', label: 'Calendar' },
+        { action: 'restart', label: 'Practice this tide' },
+        { action: 'quit', label: 'Title' },
+      ],
+      announce: `${timeUp ? 'Time is up.' : 'Game over.'} Score ${formatScore(score)}. ${
+        counted ? `Daily Tide ${day} recorded.` : `Practice; your daily score is ${formatScore(standing)}.`
+      }`,
     });
   }
 
@@ -328,18 +447,21 @@ export async function startApp(root: HTMLElement) {
               { action: 'prev', label: 'Previous step', disabled: tutorial.index === 0 },
               { action: 'skip', label: 'Skip step' },
             ]
-          : [{ action: 'restart', label: 'Restart' }];
+          : mode === 'daily' && !daily.practice
+            ? []
+            : [{ action: 'restart', label: 'Restart' }];
     return [
       { action: 'resume', label: 'Resume' },
       ...own,
       { action: 'howto', label: 'How to play' },
       { action: 'settings', label: 'Settings' },
-      { action: 'quit', label: 'Quit to title' },
+      { action: 'quit', label: mode === 'daily' && !daily.practice ? 'Save and quit' : 'Quit to title' },
     ];
   }
 
   function pause() {
     if (screen !== 'playing') return;
+    keepRun();
     ui.pauseMenu(pauseItems());
     show('paused');
   }
@@ -363,6 +485,14 @@ export async function startApp(root: HTMLElement) {
     if (screen !== 'playing') audio.play(name === 'back' ? 'menuBack' : 'menuConfirm');
     if (name === 'endless' || name === 'sprint') startRun(name);
     else if (name === 'learn') startStep(0);
+    else if (name === 'daily') openDaily();
+    else if (name === 'daily-play') startDaily(page.selected);
+    else if (name === 'daily-calendar') quit('daily');
+    else if (name === 'month-prev' || name === 'month-next') turnMonth(name === 'month-prev' ? -1 : 1);
+    else if (name.startsWith('day-')) {
+      selectDay(Number(name.slice('day-'.length)));
+      ui.focus('daily-play');
+    }
     else if (name === 'puzzles') {
       refreshMenus();
       const unsolved = PUZZLES.find((p) => !save.progress.solved.includes(p.id));
@@ -384,6 +514,7 @@ export async function startApp(root: HTMLElement) {
     else if (name === 'confirm-reset') {
       save.progress = { ...defaultProgress(), rotateDismissed: save.progress.rotateDismissed };
       writeSave(save);
+      clearRuns();
       refreshMenus();
       show('settings', 'reset-progress');
     } else if (name.startsWith('toggle-')) {
@@ -404,6 +535,7 @@ export async function startApp(root: HTMLElement) {
     else if (screen === 'settings') show(from.settings, 'settings');
     else if (screen === 'confirm') show('settings', 'reset-progress');
     else if (screen === 'puzzles') quit();
+    else if (screen === 'daily') show('title', 'daily');
     else if (screen === 'paused') show('playing');
     else if (screen === 'over' && performance.now() - overAt >= RESULTS_GUARD_MS) {
       quit(mode === 'puzzle' ? 'puzzles' : 'title');
@@ -461,9 +593,10 @@ export async function startApp(root: HTMLElement) {
       );
       ui.setCanGoBack(tutorial.index > 0);
     } else {
-      const best = mode === 'sprint' ? save.progress.bestSprint : save.progress.bestEndless;
+      const { bestEndless, bestSprint } = save.progress;
+      const best = mode === 'daily' ? (save.progress.daily[daily.day]?.best ?? 0) : mode === 'sprint' ? bestSprint : bestEndless;
       ui.hud({ score: state.score, level: state.level, chain: state.chain, best: Math.max(best, state.score) });
-      if (mode === 'sprint') ui.setTimer(state.config.timeLimit - state.tick);
+      if (mode !== 'endless') ui.setTimer(state.config.timeLimit - state.tick);
     }
   }
 
@@ -535,10 +668,10 @@ export async function startApp(root: HTMLElement) {
     audio.setIntensity(tide() ? (Math.floor(highest / state.config.columns) + 1) / state.config.rows : 0);
     updateHud();
     for (const event of events) {
-      if (event.type === 'gameOver') finishRun(false);
+      if (event.type === 'gameOver') (mode === 'daily' ? finishDaily : finishRun)(false);
       else if (event.type === 'finished') {
         if (mode === 'puzzle') finishPuzzle(event.reason === 'solved');
-        else finishRun(true);
+        else (mode === 'daily' ? finishDaily : finishRun)(true);
       }
     }
     if (mode === 'tutorial' && screen === 'playing') judge(events);
@@ -634,7 +767,10 @@ export async function startApp(root: HTMLElement) {
     if (document.hidden) {
       pause();
       audio.pause();
-    } else if (screen !== 'paused') audio.resume();
+    } else {
+      refreshDay();
+      if (screen !== 'paused') audio.resume();
+    }
   });
   window.addEventListener('blur', () => {
     releaseHolds();
@@ -679,7 +815,7 @@ export async function startApp(root: HTMLElement) {
   setDevice(matchMedia('(pointer: coarse)').matches ? 'touch' : 'keyboard');
   refreshMenus();
   ui.setPim('idle', first ? 'Hello! New here? Try Learn.' : 'Hello! Mind the tide.');
-  show('title', first ? 'learn' : 'endless');
+  show('title', first ? 'learn' : save.progress.daily[todayDay()] ? 'endless' : 'daily');
   requestAnimationFrame(frame);
 
   return {
@@ -690,6 +826,7 @@ export async function startApp(root: HTMLElement) {
     getGeometry: () => scene.geometry(1),
     getSave: () => save,
     getMode: () => mode,
+    getDaily: () => ({ day: daily.day, practice: daily.practice }),
     getTutorial: () => ({ index: tutorial.index, verdict: tutorial.verdict }),
     /** Reads the controllers as if a frame came at this time. */
     pollPads: (now: number) => pollGamepads(now),

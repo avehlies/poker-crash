@@ -6,8 +6,9 @@ import { hintText, type PlayMode } from './hints';
 import { gridFocus } from './menuNav';
 import { PIM_LINES, pimSvg, type PimMood } from './pim';
 import { PAGE, SWELL_COSTS } from './templates';
+import { formatTime } from './time';
 
-export type Screen = 'title' | 'howto' | 'settings' | 'confirm' | 'puzzles' | 'playing' | 'paused' | 'over';
+export type Screen = 'title' | 'howto' | 'settings' | 'confirm' | 'puzzles' | 'daily' | 'playing' | 'paused' | 'over';
 
 export interface Hud {
   score: number;
@@ -40,6 +41,40 @@ export interface PuzzleCard {
   solved: boolean;
 }
 
+export interface CalendarDay {
+  day: number;
+  /** Day of the month. */
+  date: number;
+  /** 'off' is before #1 or yet to come. */
+  state: 'played' | 'late' | 'missed' | 'off';
+  today: boolean;
+  selected: boolean;
+  label: string;
+}
+
+/** The Daily Tide screen, for the selected day. */
+export interface DailyView {
+  title: string;
+  date: string;
+  line: string;
+  play: string;
+  stats: [string, number][];
+  month: { name: string; prev: boolean; next: boolean; blanks: number; days: CalendarDay[] };
+}
+
+function statBoxes(stats: [string, string | number][]) {
+  return stats.map(([name, value]) => {
+    const box = document.createElement('div');
+    box.className = 'stat';
+    const dt = document.createElement('dt');
+    const dd = document.createElement('dd');
+    dt.textContent = name;
+    dd.textContent = String(value);
+    box.append(dt, dd);
+    return box;
+  });
+}
+
 function drawExamples(root: HTMLElement) {
   for (const holder of root.querySelectorAll<HTMLElement>('.example')) {
     for (const token of (holder.dataset.cards ?? '').split(' ')) {
@@ -50,12 +85,6 @@ function drawExamples(root: HTMLElement) {
       holder.append(canvas);
     }
   }
-}
-
-/** Ticks (60 a second) as m:ss, rounded up. */
-export function formatTime(ticks: number): string {
-  const seconds = Math.max(0, Math.ceil(ticks / 60));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 const onOff = (on: boolean) => (on ? 'on' : 'off');
@@ -185,7 +214,7 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       mode = next;
       root.dataset.mode = next;
       root.toggleAttribute('data-swell', withSwell);
-      timer.hidden = next !== 'sprint';
+      timer.hidden = next !== 'sprint' && next !== 'daily';
       hint();
     },
 
@@ -338,24 +367,45 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       );
     },
 
+    /** The lead button of the title menu. */
+    dailyButton(day: number, line: string) {
+      setText('#daily-name', `Daily Tide #${day}`);
+      setText('#daily-line', line);
+    },
+
+    daily({ title, date, line, play, stats, month }: DailyView) {
+      setText('#daily-title', title);
+      setText('#daily-date', date);
+      setText('#daily-state', line);
+      setText('#daily-play', play);
+      find('#daily-stats').replaceChildren(...statBoxes(stats));
+      setText('#month-name', month.name);
+      find<HTMLButtonElement>('[data-action="month-prev"]').disabled = !month.prev;
+      find<HTMLButtonElement>('[data-action="month-next"]').disabled = !month.next;
+      find('#days').replaceChildren(
+        ...Array.from({ length: month.blanks }, () => document.createElement('span')),
+        ...month.days.map((day) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.dataset.action = `day-${day.day}`;
+          button.dataset.state = day.state;
+          button.textContent = String(day.date);
+          button.disabled = day.state === 'off';
+          button.setAttribute('aria-label', day.label);
+          if (!button.disabled) button.setAttribute('aria-pressed', String(day.selected));
+          if (day.today) button.setAttribute('aria-current', 'date');
+          return button;
+        }),
+      );
+    },
+
     pauseMenu(list: MenuItem[]) {
       buttons(find('#pause-menu'), list);
     },
 
     results({ title, mood, line, stats, items: list, announce: text }: Results) {
       setText('#over-title', title);
-      find('#results').replaceChildren(
-        ...stats.map(([name, value]) => {
-          const box = document.createElement('div');
-          box.className = 'stat';
-          const dt = document.createElement('dt');
-          const dd = document.createElement('dd');
-          dt.textContent = name;
-          dd.textContent = String(value);
-          box.append(dt, dd);
-          return box;
-        }),
-      );
+      find('#results').replaceChildren(...statBoxes(stats));
       buttons(find('#over-menu'), list);
       setPim(mood, line);
       announce.textContent = text;

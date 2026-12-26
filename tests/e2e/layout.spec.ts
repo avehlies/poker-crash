@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { open, overflow, watchErrors } from './helpers';
+import { finishTimed, open, overflow, setDate, watchErrors } from './helpers';
 
 const SIZES = [
   [375, 667],
@@ -16,6 +16,8 @@ for (const [width, height] of SIZES) {
 
     test('no overflow and no console errors on any screen', async ({ page }) => {
       const errors = watchErrors(page);
+      // Weeks after #1, so the calendar has two months and a full page.
+      await setDate(page, '2027-01-27');
       await open(page);
       const check = async (where: string) => expect(await overflow(page), where).toEqual([]);
       await check('title');
@@ -24,6 +26,18 @@ for (const [width, height] of SIZES) {
       await click(page, 'Back');
       await click(page, 'Settings');
       await check('settings');
+      await click(page, 'Back');
+      await page.getByRole('button', { name: /^Daily Tide #/ }).click();
+      await check('daily');
+      for (const button of await page.locator('#days button, .month button').all()) {
+        expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+      await click(page, 'Play');
+      await check('daily game');
+      await finishTimed(page);
+      await check('daily results');
+      await click(page, 'Calendar');
+      await check('daily, played');
       await click(page, 'Back');
       await click(page, 'Puzzles');
       await check('puzzles');
