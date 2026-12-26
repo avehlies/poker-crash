@@ -4,8 +4,9 @@ Poker Crash is an original browser puzzle game: a tide of sea-glass card tiles
 rises from below, and you slide tiles sideways to form poker hands and clear
 them before the tide reaches the top.
 
-Status: the game rules (`src/core`) are implemented and tested. The page is a
-placeholder; the playable UI comes next.
+Status: an Endless game is playable on desktop and phone browsers, with mouse,
+touch, keyboard or a controller. The art is simple placeholder shapes in a sea
+palette, and there is no sound yet.
 
 ## Run
 
@@ -17,15 +18,41 @@ npm run dev        # development server
 npm test           # Vitest, including fast-check property tests
 npm run typecheck
 npm run build      # typecheck, then a production build in dist/
+npm run e2e        # Playwright, against a production build on port 4173
 ```
+
+The browser tests use `/opt/pw-browsers/chromium` when it exists; otherwise run
+`npx playwright install chromium` once. Add `?seed=123` to the URL for a
+repeatable game. In development, or with `?debug`, `window.__pokerCrash` exposes
+the state, tick stepping and a pause for the loop.
+
+## Controls
+
+| Action | Mouse / touch | Keyboard | Controller |
+| --- | --- | --- | --- |
+| Move the cursor | press a tile | arrows | left stick or D-pad |
+| Slide a tile | drag it sideways | A / D | right stick, or X / B |
+| Raise the tide | hold Raise | hold Shift or Space | hold RT or RB |
+| Pause, resume | Pause button | Esc or P | Start |
+| Menus: choose, confirm, back | tap or click | arrows, Enter, Esc | stick or D-pad, A, B |
+
+On-screen prompts follow whichever device was used last. The game pauses when
+the tab or window loses focus, or when the controller in use is unplugged.
+Controllers with the browser's `standard` mapping are supported; others are read
+on a best-effort basis. Some browsers only reveal a controller after a button
+on it is pressed.
 
 ## Layout
 
 | Path | Contents |
 | --- | --- |
 | `src/core/` | Pure, deterministic rules (no DOM, clock or `Math.random`) |
-| `src/main.ts`, `index.html` | Browser entry point |
-| `tests/core/` | Unit and property tests |
+| `src/input/` | Pure cursor, slide, drag, stick and controller logic, plus pointer events |
+| `src/render/` | PixiJS board: tile art, layout, tweening between ticks |
+| `src/ui/` | HTML overlay: menus, HUD, styles |
+| `src/app/` | Fixed 60 Hz loop, one game session with its replay, best score, wiring |
+| `tests/core/`, `tests/input/` | Vitest unit and property tests |
+| `tests/e2e/` | Playwright browser tests |
 
 Core files: `config` (all numbers), `types`, `rng`, `hands` (detection), `deal`
 (incoming rows), `scoring`, `game` (`createGame`, `step`), `replay`.
