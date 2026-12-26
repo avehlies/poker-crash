@@ -5,7 +5,7 @@ rises from below, and you slide tiles sideways to form poker hands and clear
 them before the tide reaches the top.
 
 Status: an Endless game is playable on desktop and phone browsers, with mouse,
-touch, keyboard or a controller. The art is simple placeholder shapes in a sea
+touch, keyboard or a controller. The art is simple original sea-glass art in a sea
 palette, and there is no sound yet.
 
 ## Run
