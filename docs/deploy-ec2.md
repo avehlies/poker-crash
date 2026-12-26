@@ -57,7 +57,7 @@ for about $8 more. Changing it replaces the server.
 
 ## One-time setup
 
-You need Terraform 1.10 or newer, AWS CLI 2.32 or newer with the
+You need Node.js 22.12 or newer, Terraform 1.10 or newer, AWS CLI 2.32 or newer with the
 [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html),
 and `gh`.
 
@@ -141,8 +141,14 @@ pokercrash.com gets its own zone in Cloudflare, separate from any other domain.
 
 ### 4. Create the server
 
+Terraform uploads a small Lambda that is built from the game's own code, so build
+that first:
+
 ```sh
-cd ../aws
+cd ../..
+npm ci
+npm run build:intake
+cd terraform/aws
 cp backend.hcl.example backend.hcl            # bucket = state_bucket from step 2
 cp terraform.tfvars.example terraform.tfvars  # aws_account_id and cloudflare_zone_id
 export CLOUDFLARE_API_TOKEN=...
@@ -220,8 +226,8 @@ gh workflow run deploy.yml --repo avehlies/poker-crash --ref v1.0.0
 
 ## Day to day
 
-**Changing the infrastructure:** edit `terraform/aws`, then `terraform plan` and
-`terraform apply`. If `user_data.sh.tftpl` changed, this replaces the server, and
+**Changing the infrastructure:** edit `terraform/aws`, run `npm run build:intake`
+in the repository's main folder, then `terraform plan` and `terraform apply`. If `user_data.sh.tftpl` changed, this replaces the server, and
 the new one deploys the live release by itself.
 
 **Shell on the server** (no SSH, no port 22), from `terraform/aws`:

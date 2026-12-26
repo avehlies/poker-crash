@@ -1,5 +1,18 @@
 # The server reads these from SSM Parameter Store (standard tier: free) under /poker-crash/. The deploy script turns
-# them into a Kubernetes Secret.
+# them into a Kubernetes Secret. (The Discord webhook is for the daily-scores Lambda only; iam.tf keeps the server out.)
+
+# Created with a placeholder and then never touched, so the real URL stays out of Terraform state. Set it with:
+#   aws ssm put-parameter --overwrite --type SecureString --name /poker-crash/discord/daily-scores-webhook --value '...'
+resource "aws_ssm_parameter" "discord_webhook" {
+  name        = "/poker-crash/discord/daily-scores-webhook"
+  description = "Discord webhook URL the daily-scores Lambda posts to. Leave as 'unset' to drop events."
+  type        = "SecureString"
+  value       = "unset"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
 
 # Origin certificate for Cloudflare → server TLS ("Full (strict)"). Cloudflare signs it with its Origin CA,
 # which only Cloudflare's edge trusts; that's fine, since browsers never talk to the server directly.
