@@ -49,12 +49,14 @@ export interface DailyResult {
   hand: BestHand | null;
   /** The counted run was not begun on its own day. */
   late: boolean;
+  /** Points of the counted run in each stretch it survived, for the share text. */
+  stretches?: number[];
 }
 
 export function recordDaily(
   results: Record<string, DailyResult>,
   day: number,
-  { score, chain, hand }: Pick<DailyResult, 'score' | 'chain' | 'hand'>,
+  { score, chain, hand, stretches }: Pick<DailyResult, 'score' | 'chain' | 'hand' | 'stretches'>,
   late: boolean,
 ): 'counted' | 'practice' {
   const result = results[day];
@@ -62,7 +64,7 @@ export function recordDaily(
     result.best = Math.max(result.best, score);
     return 'practice';
   }
-  results[day] = { score, best: score, chain, hand, late };
+  results[day] = { score, best: score, chain, hand, late, ...(stretches && { stretches }) };
   return 'counted';
 }
 

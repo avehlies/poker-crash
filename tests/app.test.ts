@@ -79,6 +79,7 @@ describe('daily save', () => {
     ticks: session.replay.ticks,
     bestChain: session.bestChain,
     bestHand: session.bestHand,
+    stretches: session.stretches,
     late: false,
   });
   /** Slides tiles about, raising now and then. */
@@ -127,6 +128,8 @@ describe('daily save', () => {
       (r) => (r.state.config.timeLimit = 1),
       (r) => delete r.state.dealt,
       (r) => (r.bestHand = 'pair'),
+      (r) => r.stretches.pop(),
+      (r) => (r.stretches[0] = -1),
       (r) => (r.ticks = 1),
       (r) => delete r.commands,
       (r) => (r.commands = [{ tick: 0, commands: [{ type: 'slow' }] }]),

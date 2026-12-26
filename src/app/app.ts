@@ -12,8 +12,7 @@ import type { PlayMode } from '../ui/hints';
 import { createUi, type MenuItem, type Screen } from '../ui/ui';
 import { currentDay, dailyConfig, dailySeed, dailyTheme, isLate, recordDaily, stepMonth, streaks, type Month } from './daily';
 import { dailyView, handLabel, monthOf, resultLine, titleLine } from './dailyView';
-import { canPost, dealNickname, resultItems, scoresUrl, statusText, submitScore, type PostStatus } from './discord';
-import { nickname } from './nickname';
+import { canPost, POST_NOTICE, resultItems, scoresUrl, statusText, submitScore, type PostStatus } from './discord';
 import { vibrate } from './feedback';
 import { challengeView, outcome, tooFarAhead } from './challengeView';
 import { createAccumulator } from './loop';
@@ -24,7 +23,7 @@ import { clearRun, clearRuns, defaultProgress, loadRun, loadSave, saveRun, write
 import { scoreSubmission } from './scoreMessage';
 import { createSession, type Session } from './session';
 import { challengeUrl, formatScore, readChallenge, shareText, withoutChallenge, type Challenge } from './share';
-import { share } from './shareOut';
+import { copy, hasShareSheet, share } from './shareOut';
 import { atRest, canStillPass, instructionFor, newStepGame, passes, swellTargetId, type Verdict } from './tutorial';
 
 /** The Endless twists by level, taken from the level themes. */
@@ -88,11 +87,9 @@ export async function startApp(root: HTMLElement) {
   let view = 0;
   let sharing = false;
   /** The run on the results screen, if it may be posted to Discord. */
-  let post: { day: number; replay: Session['replay']; name: number; status: PostStatus | null } | null = null;
-  /** The results menu without the Discord item. */
+  let post: { day: number; replay: Session['replay']; status: PostStatus } | null = null;
+  /** The results menu without a retry. */
   let resultMenu: MenuItem[] = [];
-  /** The question about posting: where it was asked from and the name it offers. */
-  const consent: { from: 'over' | 'settings'; name: number } = { from: 'over', name: 0 };
   const tutorial = { index: 0, verdict: 'playing' as Verdict, wait: 0, target: null as number | null, dirty: false };
   /** Where "Back" leaves How to play and Settings for. */
   const from: { howto: Screen; settings: Screen } = { howto: 'title', settings: 'title' };
@@ -157,6 +154,9 @@ export async function startApp(root: HTMLElement) {
     writeSave(save);
   }
 
+  /** What to say before a run that would be posted. */
+  const notice = () => (SCORES_URL && save.settings.discord ? POST_NOTICE : '');
+
   function refreshMenus() {
     const { bestEndless, bestSprint, solved } = save.progress;
     ui.bestLine(bestEndless, bestSprint, solved.length, PUZZLES.length);
@@ -191,7 +191,8 @@ export async function startApp(root: HTMLElement) {
   function renderDaily() {
     const { selected, month } = page;
     const run = save.progress.daily[selected] ? null : loadRun(selected);
-    ui.daily(dailyView(save.progress.daily, { today: page.today, selected, month, last: lastDay(), run }));
+    const view = dailyView(save.progress.daily, { today: page.today, selected, month, last: lastDay(), run, notice: notice() });
+    ui.daily(view, hasShareSheet());
   }
 
   function selectDay(day: number) {
@@ -277,9 +278,9 @@ export async function startApp(root: HTMLElement) {
     const practice = !!save.progress.daily[day];
     const run = practice ? null : loadRun(day);
     Object.assign(daily, { day, practice, late: run ? run.late : isLate(day, todayDay()) });
-    const { state, commands, ticks, bestChain, bestHand } = run ?? {};
+    const { state, commands, ticks, bestChain, bestHand, stretches } = run ?? {};
     const config = dailyConfig();
-    begin('daily', createSession({ seed: dailySeed(day), config, state, commands, ticks, bestChain, bestHand }));
+    begin('daily', createSession({ seed: dailySeed(day), config, state, commands, ticks, bestChain, bestHand, stretches }));
     setTheme(dailyTheme(day));
     play();
   }
@@ -287,9 +288,9 @@ export async function startApp(root: HTMLElement) {
   /** Keeps the counted run, to be resumed after a reload or a quit. */
   function keepRun() {
     if (mode !== 'daily' || daily.practice || session.state.over) return;
-    const { state, bestChain, bestHand } = session;
+    const { state, bestChain, bestHand, stretches } = session;
     const { commands, ticks } = session.replay;
-    saveRun(daily.day, { state, commands, ticks, bestChain, bestHand, late: daily.late });
+    saveRun(daily.day, { state, commands, ticks, bestChain, bestHand, stretches, late: daily.late });
   }
 
   function startPuzzle(id: string) {
@@ -342,7 +343,9 @@ export async function startApp(root: HTMLElement) {
     challenge = made;
     const played = made.mode === 'daily' && !!save.progress.daily[made.day];
     const waiting = made.mode === 'daily' && !!loadRun(made.day);
-    ui.challenge(challengeView(made, played, waiting));
+    // The run goes straight from here, so this is where posting is announced. A day gone by is not posted.
+    const posts = made.mode === 'daily' && (loadRun(made.day)?.late ?? isLate(made.day, todayDay())) === false;
+    ui.challenge(challengeView(made, played, waiting, posts ? notice() : ''));
     ui.setPim('idle', 'This one washed up with your name on it.');
     show('challenge', 'challenge-play');
   }
@@ -352,17 +355,21 @@ export async function startApp(root: HTMLElement) {
     else if (challenge) startRun(challenge.mode);
   }
 
+  /** Today's streak, to go with today's tide. */
+  const shareStreak = (day: number) => (day === todayDay() ? streaks(save.progress.daily, day).current : 0);
+
   function dailyText(day: number) {
     const result = save.progress.daily[day];
-    return result && result.score > 0 ? textFor({ mode: 'daily', day, score: result.score }, result) : '';
+    if (!result || result.score <= 0) return '';
+    return textFor({ mode: 'daily', day, score: result.score }, { ...result, streak: shareStreak(day) });
   }
 
-  async function offer(text: string) {
+  async function offer(text: string, via = share) {
     if (!text || sharing) return;
     sharing = true;
     ui.clearShare();
     const asked = view;
-    const done = await share(text);
+    const done = await via(text);
     sharing = false;
     if (asked !== view) return;
     if (done === 'copied') ui.copied();
@@ -378,40 +385,20 @@ export async function startApp(root: HTMLElement) {
 
   function showPost() {
     if (!post) return;
-    ui.postStatus(statusText(post.status, post.name));
+    ui.postStatus(statusText(post.status));
     ui.resultMenu(resultItems(resultMenu, post.status));
   }
 
   function sendPost() {
     const mine = post;
-    const name = save.settings.nickname;
-    if (!mine || name === null) return;
-    Object.assign(mine, { name, status: 'posting' });
+    if (!mine) return;
+    mine.status = 'posting';
     showPost();
-    void submitScore(SCORES_URL, scoreSubmission(mine.day, name, mine.replay)).then((status) => {
+    void submitScore(SCORES_URL, scoreSubmission(mine.day, mine.replay)).then((status) => {
       mine.status = status;
       // Another game or screen may be up by now.
       if (post === mine && screen === 'over') showPost();
     });
-  }
-
-  function openConsent(asked: 'over' | 'settings') {
-    consent.from = asked;
-    consent.name = save.settings.nickname ?? dealNickname(null);
-    ui.discordQuestion(asked === 'over', nickname(consent.name));
-    // Not on the button that agrees, where a second hurried press would land.
-    show('discord', 'back');
-  }
-
-  /** Back to where the question was asked, having agreed or not. */
-  function closeConsent(agreed: boolean) {
-    if (agreed) {
-      Object.assign(save.settings, { discord: 'on', nickname: consent.name });
-      applySettings();
-    }
-    if (consent.from === 'settings') return show('settings', 'discord-setting');
-    show('over', agreed ? 'daily-calendar' : 'discord');
-    if (agreed) sendPost();
   }
 
   // Ending games ---------------------------------------------------------------
@@ -441,6 +428,12 @@ export async function startApp(root: HTMLElement) {
     });
   }
 
+  /** The sharing buttons of a results menu: a copy button too where Share opens the share sheet. */
+  const shareItems = (label: string): MenuItem[] => [
+    { action: 'share', label },
+    ...(hasShareSheet() ? [{ action: 'copy', label: 'Copy text' }] : []),
+  ];
+
   /** A finished tide, against the friend's score if there is one. */
   function endRun(
     results: Parameters<typeof ui.results>[0],
@@ -450,7 +443,7 @@ export async function startApp(root: HTMLElement) {
     if (!challenge) return end(results);
     const { beaten, title, mood, line } = outcome(score, challenge.score, results.title);
     const again: MenuItem = { action: 'restart', label: 'Try again' };
-    const back: MenuItem[] = resultText ? [{ action: 'share', label: 'Send it back' }] : [];
+    const back = resultText ? shareItems('Send it back') : [];
     end({
       title,
       mood,
@@ -472,11 +465,14 @@ export async function startApp(root: HTMLElement) {
     const title = sprintDone ? 'Time!' : 'The tide won';
     resultText =
       score > 0
-        ? textFor({ mode: runMode, seed: session.replay.seed, score }, { hand: session.bestHand, chain: session.bestChain })
+        ? textFor(
+            { mode: runMode, seed: session.replay.seed, score },
+            { hand: session.bestHand, chain: session.bestChain, stretches: session.survived },
+          )
         : '';
     const items: MenuItem[] = [
       { action: 'restart', label: 'Play again' },
-      ...(resultText ? [{ action: 'share', label: 'Challenge a friend' }] : []),
+      ...(resultText ? shareItems('Challenge a friend') : []),
       { action: 'quit', label: 'Title' },
     ];
     endRun(
@@ -501,9 +497,9 @@ export async function startApp(root: HTMLElement) {
   function finishDaily(timeUp: boolean) {
     const { day, late } = daily;
     const { score } = session.state;
-    const { bestChain: chain, bestHand: hand } = session;
+    const { bestChain: chain, bestHand: hand, survived: stretches } = session;
     const results = save.progress.daily;
-    const counted = recordDaily(results, day, { score, chain, hand }, late) === 'counted';
+    const counted = recordDaily(results, day, { score, chain, hand, stretches }, late) === 'counted';
     clearRun(day);
     const standing = results[day]!.score;
     const { current } = streaks(results, todayDay());
@@ -511,13 +507,13 @@ export async function startApp(root: HTMLElement) {
     resultText =
       challenge && !counted
         ? score > 0
-          ? textFor({ mode: 'daily', day, score }, { hand, chain, practice: true })
+          ? textFor({ mode: 'daily', day, score }, { hand, chain, stretches, streak: shareStreak(day), practice: true })
           : ''
         : dailyText(day);
     const calendar: MenuItem = { action: 'daily-calendar', label: 'Calendar' };
     const items: MenuItem[] = [calendar, { action: 'restart', label: 'Practice this tide' }, { action: 'quit', label: 'Title' }];
     // First after the run that counts, else second.
-    if (resultText) items.splice(counted ? 0 : 1, 0, { action: 'share', label: 'Share' });
+    if (resultText) items.splice(counted ? 0 : 1, 0, ...shareItems('Share'));
     endRun({
       title: timeUp ? 'Time!' : 'The tide won',
       mood: timeUp ? 'amazed' : 'defeated',
@@ -533,10 +529,9 @@ export async function startApp(root: HTMLElement) {
         counted ? `Daily Tide ${day} recorded.` : `Practice; your daily score is ${formatScore(standing)}.`
       }`,
     }, score, [calendar]);
-    if (SCORES_URL && canPost(counted, late)) {
-      post = { day, replay: session.replay, name: 0, status: null };
-      if (save.settings.discord === 'on') sendPost();
-      else showPost();
+    if (SCORES_URL && save.settings.discord && canPost(counted, late)) {
+      post = { day, replay: session.replay, status: 'posting' };
+      sendPost();
     }
   }
 
@@ -653,19 +648,14 @@ export async function startApp(root: HTMLElement) {
     else if (name === 'daily-play') startDaily(page.selected);
     else if (name === 'daily-calendar') quit('daily');
     else if (name === 'daily-share') void offer(dailyText(page.selected));
+    else if (name === 'daily-copy') void offer(dailyText(page.selected), copy);
     else if (name === 'share') void offer(resultText);
+    else if (name === 'copy') void offer(resultText, copy);
     else if (name === 'challenge-play') takeOn();
-    else if (name === 'discord') openConsent('over');
     else if (name === 'discord-setting') {
-      if (settings.discord !== 'on') openConsent('settings');
-      else {
-        settings.discord = 'off';
-        applySettings();
-      }
-    } else if (name === 'discord-name') {
-      consent.name = dealNickname(consent.name);
-      ui.discordName(consent.from === 'over', nickname(consent.name));
-    } else if (name === 'discord-agree') closeConsent(true);
+      settings.discord = !settings.discord;
+      applySettings();
+    }
     else if (name === 'discord-retry') {
       sendPost();
       ui.focus('daily-calendar');
@@ -716,7 +706,6 @@ export async function startApp(root: HTMLElement) {
     if (screen === 'howto') show(from.howto, 'howto');
     else if (screen === 'settings') show(from.settings, 'settings');
     else if (screen === 'confirm') show('settings', 'reset-progress');
-    else if (screen === 'discord') closeConsent(false);
     else if (screen === 'puzzles') quit();
     else if (screen === 'daily') show('title', 'daily');
     else if (screen === 'challenge') quit();

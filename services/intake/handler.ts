@@ -5,7 +5,6 @@
 import { BEST_HAND_NAMES } from '../../src/app/bestHand';
 import { currentDay, dailyConfig } from '../../src/app/daily';
 import { parseInputs, replayDaily } from '../../src/app/dailyReplay';
-import { isNicknameId, nickname } from '../../src/app/nickname';
 import { SCORE_VERSION } from '../../src/app/scoreMessage';
 import { TICKS_PER_SECOND } from '../../src/core/config';
 
@@ -38,7 +37,6 @@ export interface DailyFinished {
   event_type: 'daily.finished';
   occurred_at: string;
   day: number;
-  name: string;
   score: number;
   hand?: string;
   chain?: number;
@@ -116,9 +114,8 @@ export function createHandler({ now, store, publish, limits, log }: Deps) {
       return refuse(400, 'bad_json');
     }
     if (body?.v !== SCORE_VERSION) return refuse(400, 'bad_version');
-    const { day, name } = body;
+    const { day } = body;
     if (!Number.isInteger(day) || (day as number) < 1) return refuse(400, 'bad_day');
-    if (!isNicknameId(name)) return refuse(400, 'bad_name');
     const inputs = parseInputs(body);
     if (!inputs) return refuse(400, 'bad_inputs');
 
@@ -146,7 +143,6 @@ export function createHandler({ now, store, publish, limits, log }: Deps) {
         event_type: 'daily.finished',
         occurred_at: at.toISOString(),
         day: day as number,
-        name: nickname(name),
         score: run.score,
         ...(run.hand ? { hand: BEST_HAND_NAMES[run.hand] } : {}),
         ...(run.chain > 1 ? { chain: run.chain } : {}),

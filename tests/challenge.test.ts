@@ -24,9 +24,12 @@ describe('a friend’s challenge', () => {
       target: '18,450',
       rule: 'Same tiles, same tide. Three minutes.',
       note: '',
+      notice: '',
       play: 'Take it on',
     });
     expect(challengeView(daily, false, true).play).toBe('Resume your run');
+    expect(challengeView(daily, false, false, 'Posts.').notice).toBe('Posts.');
+    expect(challengeView(daily, true, false, 'Posts.').notice).toBe('');
     expect(challengeView(daily, true, false).note).toBe('You’ve played this one, so this run is practice.');
     expect(challengeView({ mode: 'endless', seed: 1, score: 5 }, false, false)).toMatchObject({
       what: 'Endless',

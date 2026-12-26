@@ -1,4 +1,3 @@
-import { nickname } from '../app/nickname';
 import type { Settings } from '../app/save';
 import type { Device, Direction } from '../input/types';
 import { RANK_NAMES, SUIT_NAMES } from '../render/palette';
@@ -9,7 +8,7 @@ import { PIM_LINES, pimSvg, type PimMood } from './pim';
 import { PAGE, SWELL_COSTS } from './templates';
 import { formatTime } from './time';
 
-export type Screen = 'title' | 'howto' | 'settings' | 'confirm' | 'puzzles' | 'daily' | 'challenge' | 'discord' | 'playing' | 'paused' | 'over';
+export type Screen = 'title' | 'howto' | 'settings' | 'confirm' | 'puzzles' | 'daily' | 'challenge' | 'playing' | 'paused' | 'over';
 
 export interface Hud {
   score: number;
@@ -26,6 +25,8 @@ export interface ChallengeView {
   target: string;
   rule: string;
   note: string;
+  /** That the run will be posted to Discord; empty if it won't. */
+  notice: string;
   play: string;
 }
 
@@ -72,6 +73,8 @@ export interface DailyView {
   play: string;
   /** There is a counted score to share. */
   share: boolean;
+  /** That the run will be posted to Discord; empty if it won't. */
+  notice: string;
   stats: [string, number][];
   month: { name: string; prev: boolean; next: boolean; blanks: number; days: CalendarDay[] };
 }
@@ -226,12 +229,6 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
     holder.scrollIntoView({ block: 'nearest' });
   }
 
-  /** The nickname offered, and the button that agrees to it. */
-  function discordName(run: boolean, name: string) {
-    setText('#discord-nick', name);
-    setText('#discord-agree', `${run ? 'Post' : 'Turn on'} as ${name}`);
-  }
-
   setPim('idle');
   setSwell(0);
 
@@ -344,7 +341,7 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
     clearShare,
 
     copied() {
-      const message = 'Copied. Paste it to a friend.';
+      const message = 'Copied! Paste it in a text or Slack.';
       shareNote(message);
       announce.textContent = message;
     },
@@ -367,7 +364,9 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       announce.textContent = 'Couldn’t copy. The text to share is shown: copy this.';
     },
 
-    challenge({ what, target, rule, note, play }: ChallengeView) {
+    challenge({ what, target, rule, note, notice, play }: ChallengeView) {
+      setText('#challenge-post', notice);
+      find('#challenge-post').hidden = !notice;
       setText('#challenge-what', what);
       setText('#challenge-target', target);
       setText('#challenge-rule', rule);
@@ -409,11 +408,8 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       label('hand', `Buttons: ${settings.hand}-handed`);
       label('vibration', `Vibration: ${onOff(settings.vibration)}`);
       find('[data-action="fullscreen"]').hidden = !fullscreen;
-      const { nickname: id } = settings;
-      const posting = settings.discord === 'on' && id !== null;
       find('[data-action="discord-setting"]').hidden = !discord;
-      find('[data-action="discord-setting"]').textContent =
-        `Daily scores to Discord: ${posting ? `on as ${nickname(id)}` : 'off'}`;
+      find('[data-action="discord-setting"]').textContent = `Daily scores to Discord: ${onOff(settings.discord)}`;
       root.dataset.hand = settings.hand;
       root.toggleAttribute('data-still', settings.reducedMotion === 'on');
     },
@@ -449,8 +445,12 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       setText('#daily-line', line);
     },
 
-    daily({ title, date, line, play, share, stats, month }: DailyView) {
+    /** `sheet` adds a copy button beside Share, which then opens the share sheet. */
+    daily({ title, date, line, play, share, notice, stats, month }: DailyView, sheet: boolean) {
       find('#daily-share').hidden = !share;
+      find('#daily-copy').hidden = !share || !sheet;
+      setText('#daily-post', notice);
+      find('#daily-post').hidden = !notice;
       setText('#daily-title', title);
       setText('#daily-date', date);
       setText('#daily-state', line);
@@ -506,26 +506,6 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       const element = find('#post-status');
       if (element.textContent !== text) element.textContent = text;
     },
-
-    /** The question before anything is posted: about the run just finished, or about all to come. */
-    discordQuestion(run: boolean, name: string) {
-      setText('#discord-title', run ? 'Post to Discord?' : 'Post daily scores to Discord?');
-      setText(
-        '#discord-what',
-        `${run ? 'Your score' : 'After each day’s first run, played on time, your score'}, best hand and best chain ${
-          run ? 'will be' : 'are'
-        } shown publicly in the Poker Crash Discord channel, under this name:`,
-      );
-      setText(
-        '#discord-terms',
-        run
-          ? 'The moves of your run are sent along so the score can be checked. Later daily scores will post by themselves until you turn this off in Settings.'
-          : 'The moves of each run are sent along so the score can be checked. Scores post by themselves until you turn this off here.',
-      );
-      discordName(run, name);
-    },
-
-    discordName,
 
     clearAnnouncement() {
       announce.textContent = '';

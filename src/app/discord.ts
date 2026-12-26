@@ -1,6 +1,5 @@
-/** Posting a counted Daily Tide run to Discord: who may, what is said, and the one request. */
+/** Posting a counted Daily Tide run to Discord: which runs, what is said, and the one request. */
 import type { MenuItem } from '../ui/ui';
-import { NICKNAME_COUNT, nickname } from './nickname';
 import type { ScoreSubmission } from './scoreMessage';
 
 const TIMEOUT_MS = 10_000;
@@ -19,12 +18,8 @@ export function scoresUrl(value: unknown): string {
 /** Only the counted run, begun on its own day, goes to the channel. */
 export const canPost = (counted: boolean, late: boolean) => counted && !late;
 
-/** A random nickname id, never the one just shown. */
-export function dealNickname(previous: number | null, random = Math.random): number {
-  if (previous === null) return Math.floor(random() * NICKNAME_COUNT);
-  const id = Math.floor(random() * (NICKNAME_COUNT - 1));
-  return id < previous ? id : id + 1;
-}
+/** Said before a run that will be posted. */
+export const POST_NOTICE = 'Your score will post to our Discord, with no name.';
 
 export type Outcome =
   | 'posted'
@@ -63,11 +58,10 @@ export async function submitScore(
   }
 }
 
-export function statusText(status: PostStatus | null, name: number): string {
-  if (status === null) return '';
+export function statusText(status: PostStatus): string {
   return {
     posting: 'Posting to Discord…',
-    posted: `Posted to Discord as ${nickname(name)}.`,
+    posted: 'Posted to Discord.',
     full: 'Discord has had enough scores for today.',
     unchecked: 'This score couldn’t be checked, so it wasn’t posted.',
     turnedAway: 'The score service turned this one away, so it wasn’t posted.',
@@ -75,13 +69,12 @@ export function statusText(status: PostStatus | null, name: number): string {
   }[status];
 }
 
-/** The results menu with the offer to post, or to try again. Never first, where a hurried press lands. */
-export function resultItems(items: MenuItem[], status: PostStatus | null): MenuItem[] {
-  if (status !== null && status !== 'unreachable') return items;
-  const item =
-    status === null
-      ? { action: 'discord', label: 'Post to Discord' }
-      : // A challenge's results already have a "Try again", which plays again.
-        { action: 'discord-retry', label: items.some((i) => i.label === 'Try again') ? 'Post again' : 'Try again' };
-  return [...items.slice(0, 1), item, ...items.slice(1)];
+/** The results menu with a way to try again, after the sharing buttons and never first. */
+export function resultItems(items: MenuItem[], status: PostStatus): MenuItem[] {
+  if (status !== 'unreachable') return items;
+  let at = 1;
+  while (items[at]?.action === 'share' || items[at]?.action === 'copy') at++;
+  // A challenge's results already have a "Try again", which plays again.
+  const label = items.some((i) => i.label === 'Try again') ? 'Post again' : 'Try again';
+  return [...items.slice(0, at), { action: 'discord-retry', label }, ...items.slice(at)];
 }

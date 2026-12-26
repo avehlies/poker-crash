@@ -24,6 +24,19 @@ describe('Daily Tide words', () => {
     expect(resultLine(true, true, 3, 0)).toBe('An old tide, sorted at last.');
     expect(resultLine(false, false, 3, 18450)).toBe('Just practice. Your 18,450 still stands.');
   });
+  it('announce posting only before a run that would post', () => {
+    const notice = (results: Record<string, DailyResult>, selected: number, late?: boolean) =>
+      dailyView(results, {
+        today: 9,
+        selected,
+        month: { year: 2027, month: 0 },
+        run: late === undefined ? null : ({ late, state: { tick: 0, score: 0, config: { timeLimit: 1 } } } as never),
+        notice: 'Posts.',
+      }).notice;
+    expect([notice({}, 9), notice({}, 10), notice({}, 8), notice({ 9: result() }, 9)]).toEqual(['Posts.', 'Posts.', '', '']);
+    // A run begun on its own day still posts the next; one begun late never does.
+    expect([notice({}, 8, false), notice({}, 9, true)]).toEqual(['Posts.', '']);
+  });
   it('describe the selected day and mark the month', () => {
     const view = dailyView(
       { 2: result({ best: 20000, late: true }), 3: result() },

@@ -28,11 +28,26 @@ They are kept with best scores, daily results and progress in `localStorage`.
 ## Sharing
 
 Daily results, any played day on the Daily Tide screen, and Sprint and Endless
-results can be shared as a few lines of text ending in a link: through the share
-sheet on touch devices, else by copying. The link is the address the game is
-served from plus `?c=1-<mode>-<day or seed>-<score>`, such as
-`?c=1-daily-12-18450`. Opening it offers the same tiles and the score to beat.
-A Daily Tide link may be a day ahead, for friends further east.
+results can be shared as a few lines of plain text ending in a link, to paste into
+a text message or Slack. Phones and tablets with a share sheet have **Share**,
+which opens it, and **Copy text**; elsewhere **Share** copies.
+
+```
+Poker Crash 🌊 Daily Tide #12
+💧🐟🐬🐳🐟🐬
+4,200 points · full house · 3-chain · 5-day streak
+Can you beat it? <link>
+```
+
+The creatures are the run in six half-minute stretches, by the points scored in
+each: 💧 none, 🐚 under 1,000, 🐟 from 1,000, 🐬 from 2,500, 🐳 from 5,000. If the
+tide won, the line ends in 🏖️ at the stretch where it did. Endless has no such
+line, and the streak (two days or more) is only given for today's tide.
+
+The link is the address the game is served from plus
+`?c=1-<mode>-<day or seed>-<score>`, such as `?c=1-daily-12-18450`. Opening it
+offers the same tiles and the score to beat. A Daily Tide link may be a day
+ahead, for friends further east.
 
 It is all on the honor system: there is no server, nothing is verified, and the
 score to beat is whatever the link says.
@@ -40,9 +55,9 @@ score to beat is whatever the link says.
 ## Posting to Discord
 
 A build given `VITE_SCORES_URL` (the address of the score service in
-`services/intake`) can post the counted, on-time run of a Daily Tide to a
-Discord channel, under a nickname from a fixed list. Nothing is sent until the
-player agrees, and Settings turns it off again. Without the variable the game
+`services/intake`) posts the counted, on-time run of each Daily Tide to a Discord
+channel by itself, with no name. The Daily Tide screen (and a friend's Daily Tide link)
+says so before the run, and Settings turns it off. Without the variable the game
 has no trace of it.
 
 ## Run

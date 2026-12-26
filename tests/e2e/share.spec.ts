@@ -44,11 +44,14 @@ test('a daily run is copied with a controller, and a friend takes it on and beat
   await setScore(page, 1200);
   await finishTimed(page);
   await expect(button(page, 'Share')).toBeFocused();
+  // Without a share sheet, one button does both.
+  await expect(button(page, 'Copy text')).toHaveCount(0);
   await press(page, 'a');
-  await expect(page.locator('.panel[data-screen="over"] .shared')).toHaveText('Copied. Paste it to a friend.');
-  await expect(page.locator('#announce')).toHaveText('Copied. Paste it to a friend.');
+  await expect(page.locator('.panel[data-screen="over"] .shared')).toHaveText('Copied! Paste it in a text or Slack.');
+  await expect(page.locator('#announce')).toHaveText('Copied! Paste it in a text or Slack.');
   const link = `${BASE}?c=1-daily-16-1200`;
-  const text = `Poker Crash · Daily Tide #16\n🌊 1,200\nCan you beat it? ${link}`;
+  // The score was set by hand, so no stretch scored it.
+  const text = `Poker Crash 🌊 Daily Tide #16\n💧💧💧💧💧💧\n1,200 points\nCan you beat it? ${link}`;
   expect(await copied(page)).toBe(text);
 
   // Another screen forgets it; the daily screen shares the same.
@@ -98,7 +101,7 @@ test('a daily run is copied with a controller, and a friend takes it on and beat
   await setScore(friend, 1500);
   await finishTimed(friend);
   await button(friend, 'Send it back').click();
-  expect(await copied(friend)).toContain('🌊 1,500 in practice');
+  expect(await copied(friend)).toContain('1,500 points in practice');
   expect(errors).toEqual([]);
   expect(friendErrors).toEqual([]);
   await context.close();
@@ -180,7 +183,7 @@ test('with no way to copy, the text is shown and does not trap the keys', async 
 
   await share.focus();
   await page.keyboard.press('Enter');
-  await expect(field).toHaveValue(/Sprint\n🌊 800\n.*\?c=1-sprint-123-800$/);
+  await expect(field).toHaveValue(/^Poker Crash 🌊 Sprint\n💧{6}\n800 points\n.*\?c=1-sprint-123-800$/u);
   await expect(share).toBeFocused();
   await field.focus();
   await page.keyboard.press('ArrowDown');
@@ -197,11 +200,16 @@ test('with no way to copy, the text is shown and does not trap the keys', async 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test('Share opens the share sheet with the text alone', async ({ page }) => {
-    const errors = watchErrors(page);
-    await page.addInitScript(() => {
+  const stubSheet = (page: Page) =>
+    page.addInitScript(() => {
       navigator.share = async (data) => void Object.assign(window, { __shared: data });
     });
+  const shared = (page: Page) => page.evaluate(() => (window as unknown as { __shared?: ShareData }).__shared);
+
+  test('Share opens the share sheet with the text alone, and Copy text copies', async ({ page }) => {
+    const errors = watchErrors(page);
+    await stubSheet(page);
+    await stubCopy(page);
     await page.goto(URL);
     await page.waitForFunction(() => !!window.__pokerCrash);
     await button(page, 'Endless').tap();
@@ -210,10 +218,46 @@ test.describe('on a phone', () => {
       for (let i = 0; i < 200 && window.__pokerCrash.getScreen() === 'playing'; i++) window.__pokerCrash.step(100);
     });
     await button(page, 'Challenge a friend').tap();
-    const data = await page.evaluate(() => (window as unknown as { __shared: ShareData }).__shared);
+    const data = (await shared(page))!;
     expect(Object.keys(data)).toEqual(['text']);
-    expect(data.text).toMatch(/^Poker Crash · Endless\n🌊 300\n.*\?c=1-endless-123-300$/);
+    expect(data.text).toMatch(/^Poker Crash 🌊 Endless\n300 points\n.*\?c=1-endless-123-300$/u);
     await expect(page.locator('.shared:not(:empty)')).toHaveCount(0);
+    expect(await copied(page)).toBeUndefined();
+    await button(page, 'Copy text').tap();
+    await expect(page.locator('.panel[data-screen="over"] .shared')).toHaveText('Copied! Paste it in a text or Slack.');
+    expect(await copied(page)).toBe(data.text);
+    expect(errors).toEqual([]);
+  });
+
+  test('a daily result has both buttons, on the results and on its screen', async ({ page }) => {
+    const errors = watchErrors(page);
+    await stubSheet(page);
+    await stubCopy(page);
+    await setDate(page, '2027-01-10');
+    await page.goto(URL);
+    await page.waitForFunction(() => !!window.__pokerCrash);
+    await page.getByRole('button', { name: /^Daily Tide #16/ }).tap();
+    await expect(button(page, 'Copy text')).toHaveCount(0);
+    await button(page, 'Play').tap();
+    await setScore(page, 1200);
+    await finishTimed(page);
+    await button(page, 'Share').tap();
+    const { text } = (await shared(page))!;
+    await button(page, 'Copy text').tap();
+    expect(await copied(page)).toBe(text);
+
+    // Yesterday counted too, so today's tide carries the streak and yesterday's none.
+    await page.evaluate(() => {
+      const { daily } = window.__pokerCrash.getSave().progress;
+      daily['15'] = { ...daily['16']!, stretches: [5000, 0] };
+    });
+    await button(page, 'Calendar').tap();
+    await button(page, 'Copy text').tap();
+    await expect(page.locator('.panel[data-screen="daily"] .shared')).toContainText('Copied!');
+    expect(await copied(page)).toContain('1,200 points · 2-day streak\n');
+    await page.getByRole('button', { name: /^January 9,/ }).tap();
+    await button(page, 'Share').tap();
+    expect((await shared(page))!.text).toContain('Daily Tide #15\n🐳💧🏖️\n1,200 points\n');
     expect(errors).toEqual([]);
   });
 });

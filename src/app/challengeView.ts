@@ -6,13 +6,14 @@ import { challengeName, formatScore, type Challenge } from './share';
 /** A day ahead is a friend further east; more than that is not a real link. */
 export const tooFarAhead = (challenge: Challenge, today: number) => challenge.mode === 'daily' && challenge.day > today + 1;
 
-/** `played` and `waiting` are about the challenge's Daily Tide. */
-export function challengeView(challenge: Challenge, played: boolean, waiting: boolean): ChallengeView {
+/** `played`, `waiting` and `notice` (about posting) are about the challenge's Daily Tide. */
+export function challengeView(challenge: Challenge, played: boolean, waiting: boolean, notice = ''): ChallengeView {
   return {
     what: challengeName(challenge),
     target: formatScore(challenge.score),
     rule: challenge.mode === 'endless' ? 'Same tiles, same tide.' : 'Same tiles, same tide. Three minutes.',
     note: played ? 'You’ve played this one, so this run is practice.' : '',
+    notice: played ? '' : notice,
     play: waiting && !played ? 'Resume your run' : 'Take it on',
   };
 }

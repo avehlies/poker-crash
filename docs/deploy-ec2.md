@@ -17,7 +17,7 @@ player ──► Cloudflare (DNS, TLS, proxy; free)
    Traefik ingress ──► web ×2 (nginx serving the game)
 
 player ──► API Gateway ──► intake Lambda ──► SNS ──► SQS ──► Discord Lambda ──► Discord
-           (a finished Daily Tide, if the player agreed to post it)
+           (a finished Daily Tide)
 ```
 
 | Path | What |
@@ -214,7 +214,7 @@ The game can post Daily Tide scores to a Discord channel. To set that up:
 
    ```sh
    aws sns publish --region us-east-2 --topic-arn "$(terraform output -raw daily_scores_topic_arn)" \
-     --message '{"event_type":"daily.finished","day":1,"name":"Salty Otter","score":4200,"time_up":true,"seconds":180}'
+     --message '{"event_type":"daily.finished","day":1,"score":4200,"time_up":true,"seconds":180}'
    ```
 
 To leave the feature out instead, delete the variable that step 5 set. The game
@@ -259,10 +259,9 @@ gh workflow run deploy.yml --repo avehlies/poker-crash --ref v1.0.0
 
 ## Discord scores
 
-After a player's first finished run of the day's tide, the results offer **Post to
-Discord**. Nothing is sent until they agree. From then on their daily score posts by
-itself, under a nickname from the game such as "Salty Otter", until they turn it off
-in Settings. Practice runs and tides played late are never posted.
+A player's first finished run of the day's tide posts by itself: the score, best hand
+and longest chain, with no name. The game says so before the run, and Settings has a
+switch to turn it off. Practice runs and tides played late are never posted.
 
 The browser sends the player's moves, not a score. The intake Lambda replays them on
 that day's tiles and works out the score itself. It also limits what it accepts:

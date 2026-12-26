@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createHandler, type DailyFinished } from '../../services/intake/handler';
 import type { ScoreSubmission } from '../../src/app/scoreMessage';
-import { addPad, finishTimed, padFocus, press, screen, setDate, watchErrors } from './helpers';
+import { addPad, finishTimed, overflow, padFocus, press, screen, setDate, watchErrors } from './helpers';
 
 /** The build with a scores address, and the address it was given (see playwright.config.ts). */
 const SITE = 'http://localhost:4174/?seed=123&debug&draw=60000';
@@ -41,10 +41,10 @@ async function playToday(page: Page) {
   await finishTimed(page);
 }
 
-/** The name on the consent panel's button. */
-const offered = async (page: Page) => (await page.locator('#discord-nick').textContent())!;
+const notice = (page: Page) => page.locator('#daily-post');
+const NOTICE = 'Your score will post to our Discord, with no name.';
 
-test('a run saved, reloaded and resumed is one the score service accepts, and nothing goes without a yes', async ({ page }) => {
+test('a run saved, reloaded and resumed posts by itself, and the score service accepts it', async ({ page }) => {
   const errors = watchErrors(page);
   const { posts } = await service(page);
   await setDate(page, '2027-01-10');
@@ -74,25 +74,9 @@ test('a run saved, reloaded and resumed is one the score service accepts, and no
   await expect(page.locator('#over-title')).toBeVisible();
   const score = await page.evaluate(() => window.__pokerCrash.getState().score);
 
-  // Asked for, then declined: still nothing.
-  await button(page, 'Post to Discord').click();
-  await expect(page.locator('#discord-terms')).toContainText('until you turn this off in Settings');
-  await button(page, 'Not now').click();
-  await expect(button(page, 'Post to Discord')).toBeFocused();
-  expect(posts).toEqual([]);
-  expect(await settings(page)).toMatchObject({ discord: 'ask', nickname: null });
-
-  await button(page, 'Post to Discord').click();
-  const first = await offered(page);
-  await button(page, 'Another name').click();
-  await expect(button(page, 'Another name')).toBeFocused();
-  const name = await offered(page);
-  expect(name).not.toBe(first);
-  await button(page, `Post as ${name}`).click();
+  await expect(status(page)).toHaveText('Posted to Discord.');
   expect(await screen(page)).toBe('over');
-  await expect(status(page)).toHaveText(`Posted to Discord as ${name}.`);
-  await expect(button(page, 'Post to Discord')).toHaveCount(0);
-  await expect(button(page, 'Calendar')).toBeFocused();
+  await expect(button(page, 'Share')).toBeFocused();
   expect(posts).toHaveLength(1);
   // Inputs from both sides of the reload.
   expect([posts[0]!.commands[0]!.tick < 600, posts[0]!.commands.at(-1)!.tick >= 600]).toEqual([true, true]);
@@ -107,81 +91,65 @@ test('a run saved, reloaded and resumed is one the score service accepts, and no
   });
   const result = await handler({ body: JSON.stringify(posts[0]), requestContext: { http: { sourceIp: '203.0.113.7' } } });
   expect([result.statusCode, JSON.parse(result.body)]).toEqual([202, { ok: true, score }]);
-  expect(published).toMatchObject([{ day: 16, name, score }]);
+  expect(published).toMatchObject([{ day: 16, score }]);
 
   // Practice is never posted.
   await button(page, 'Practice this tide').click();
   await finishTimed(page);
   await expect(page.locator('#over-title')).toBeVisible();
   await expect(status(page)).toHaveText('');
-  await expect(button(page, 'Post to Discord')).toHaveCount(0);
   expect(posts).toHaveLength(1);
   expect(errors).toEqual([]);
 });
 
-test('consent with a controller, and the next day posts by itself', async ({ page }) => {
+test('the first run is announced and posts with no prompt, and the next day does too', async ({ page }) => {
   const errors = watchErrors(page);
   const { posts } = await service(page);
   await setDate(page, '2027-01-10');
   await addPad(page);
   await open(page);
   await page.evaluate(() => window.__pokerCrash.pauseLoop(true));
-  await playToday(page);
-  await padFocus(page, 'Post to Discord');
-  await press(page, 'a');
-  expect(await screen(page)).toBe('discord');
-  // A second hurried press changes nothing.
-  await expect(button(page, 'Not now')).toBeFocused();
-  await press(page, 'a');
-  expect(await screen(page)).toBe('over');
-  await press(page, 'a');
-  await press(page, 'b');
-  expect(await screen(page)).toBe('over');
   expect(posts).toEqual([]);
-
+  await page.getByRole('button', { name: /^Daily Tide #/ }).click();
+  await expect(notice(page)).toHaveText(NOTICE);
+  await button(page, 'Play').click();
+  await finishTimed(page);
+  await expect(status(page)).toHaveText('Posted to Discord.');
+  await expect(page.getByRole('button', { name: /Post to Discord/ })).toHaveCount(0);
+  expect(posts.map((p) => p.day)).toEqual([16]);
+  // Nothing to say of a played day, or a missed one.
+  await padFocus(page, 'Calendar');
   await press(page, 'a');
-  await press(page, 'left');
-  await expect(button(page, 'Another name')).toBeFocused();
-  await press(page, 'a');
-  await expect(button(page, 'Another name')).toBeFocused();
-  const name = await offered(page);
-  await press(page, 'up');
-  await expect(button(page, `Post as ${name}`)).toBeFocused();
-  await press(page, 'a');
-  await expect(status(page)).toHaveText(`Posted to Discord as ${name}.`);
-  expect(posts).toHaveLength(1);
+  await expect(notice(page)).toBeHidden();
+  await page.getByRole('button', { name: /^January 9,/ }).click();
+  await expect(notice(page)).toBeHidden();
 
   await setDate(page, '2027-01-11');
   await open(page);
   await playToday(page);
-  await expect(status(page)).toHaveText(`Posted to Discord as ${name}.`);
-  await expect(button(page, 'Post to Discord')).toHaveCount(0);
+  await expect(status(page)).toHaveText('Posted to Discord.');
   expect(posts.map((p) => p.day)).toEqual([16, 17]);
-  expect(posts[1]!.name).toBe(posts[0]!.name);
   expect(errors).toEqual([]);
 });
 
-test('a failure can be tried again, and Settings turns it on and off', async ({ page }) => {
+test('a friend’s link announces it too, as no Daily Tide screen is passed', async ({ page }) => {
+  await service(page);
+  await setDate(page, '2027-01-10');
+  await open(page, `${SITE}&c=1-daily-16-500`);
+  await expect(page.locator('#challenge-post')).toHaveText(NOTICE);
+  await open(page, `${SITE}&c=1-daily-15-500`);
+  await expect(page.locator('#challenge-post')).toBeHidden();
+});
+
+test('a failure can be tried again, and Settings turns it off and on', async ({ page }) => {
   const { posts, answer } = await service(page);
   await setDate(page, '2027-01-10');
-  await open(page);
-  await button(page, 'Settings').click();
-  await button(page, 'Daily scores to Discord: off').click();
-  await expect(page.locator('#discord-terms')).toContainText('until you turn this off here');
-  await page.keyboard.press('Escape');
-  await expect(button(page, 'Daily scores to Discord: off')).toBeFocused();
-  await page.keyboard.press('Enter');
-  const name = await offered(page);
-  await button(page, `Turn on as ${name}`).click();
-  await expect(button(page, `Daily scores to Discord: on as ${name}`)).toBeFocused();
-  expect(posts).toEqual([]);
-  await button(page, 'Back').click();
-
   answer.status = 503;
+  await open(page);
   await playToday(page);
   await expect(status(page)).toHaveText('Couldn’t get through, so it isn’t posted yet.');
   // It arrived without taking the focus.
-  await expect(button(page, 'Share')).toHaveCount(0);
+  // Nothing was scored, so there is nothing to share.
   await expect(button(page, 'Calendar')).toBeFocused();
   let release = () => {};
   answer.hold = new Promise<void>((done) => (release = done));
@@ -192,7 +160,7 @@ test('a failure can be tried again, and Settings turns it on and off', async ({ 
   await expect(button(page, 'Try again')).toHaveCount(0);
   await button(page, 'Practice this tide').focus();
   release();
-  await expect(status(page)).toHaveText(`Posted to Discord as ${name}.`);
+  await expect(status(page)).toHaveText('Posted to Discord.');
   await expect(button(page, 'Practice this tide')).toBeFocused();
   expect(posts).toHaveLength(2);
   expect(posts[1]).toEqual(posts[0]);
@@ -212,17 +180,43 @@ test('a failure can be tried again, and Settings turns it on and off', async ({ 
 
   await button(page, 'Title').click();
   await button(page, 'Settings').click();
-  await button(page, `Daily scores to Discord: on as ${name}`).click();
+  await button(page, 'Daily scores to Discord: on').click();
   await expect(button(page, 'Daily scores to Discord: off')).toBeFocused();
-  expect(await settings(page)).toMatchObject({ discord: 'off' });
+  expect(await settings(page)).toMatchObject({ discord: false });
   await button(page, 'Back').click();
   await setDate(page, '2027-01-12');
   await open(page);
-  await playToday(page);
-  await expect(button(page, 'Post to Discord')).toBeVisible();
+  await page.getByRole('button', { name: /^Daily Tide #/ }).click();
+  await expect(notice(page)).toBeHidden();
+  await button(page, 'Play').click();
+  await finishTimed(page);
+  await expect(page.locator('#over-title')).toBeVisible();
   await expect(status(page)).toHaveText('');
   expect(posts).toHaveLength(3);
+
+  await button(page, 'Title').click();
+  await button(page, 'Settings').click();
+  await page.keyboard.press('Enter');
+  await button(page, 'Daily scores to Discord: off').click();
+  await expect(button(page, 'Daily scores to Discord: on')).toBeFocused();
 });
+
+for (const [width, height] of [[375, 667], [390, 844], [844, 390]] as const) {
+  test(`the notice and the results fit at ${width}x${height}`, async ({ page }) => {
+    await service(page);
+    await page.setViewportSize({ width, height });
+    await setDate(page, '2027-01-27');
+    await open(page);
+    await page.getByRole('button', { name: /^Daily Tide #/ }).click();
+    await expect(notice(page)).toBeInViewport({ ratio: 1 });
+    await expect(button(page, 'Play')).toBeInViewport({ ratio: 1 });
+    expect(await overflow(page)).toEqual([]);
+    await button(page, 'Play').click();
+    await finishTimed(page);
+    await expect(status(page)).toContainText('Posted');
+    expect(await overflow(page)).toEqual([]);
+  });
+}
 
 test('a build with no scores address has no trace of it', async ({ page }) => {
   const errors = watchErrors(page);
@@ -231,15 +225,18 @@ test('a build with no scores address has no trace of it', async ({ page }) => {
     if (request.method() !== 'GET' || !request.url().startsWith('http://localhost:4173/')) requests.push(request.url());
   });
   await setDate(page, '2027-01-10');
-  // Even for someone who had agreed to it.
+  // Even for someone who had it on.
   await page.addInitScript(() => {
-    localStorage.setItem('pokerCrash.save', JSON.stringify({ settings: { discord: 'on', nickname: 0 } }));
+    localStorage.setItem('pokerCrash.save', JSON.stringify({ settings: { discord: true } }));
   });
   await open(page, './?debug&draw=60000');
   await button(page, 'Settings').click();
   await expect(page.getByRole('button', { name: /Discord/ })).toHaveCount(0);
   await button(page, 'Back').click();
-  await playToday(page);
+  await page.getByRole('button', { name: /^Daily Tide #/ }).click();
+  await expect(notice(page)).toBeHidden();
+  await button(page, 'Play').click();
+  await finishTimed(page);
   await expect(page.locator('#over-title')).toBeVisible();
   await expect(page.getByRole('button', { name: /Discord/ })).toHaveCount(0);
   await expect(status(page)).toHaveText('');

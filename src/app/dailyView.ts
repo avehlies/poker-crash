@@ -2,7 +2,7 @@
 import type { CalendarDay, DailyView } from '../ui/ui';
 import { formatTime } from '../ui/time';
 import { BEST_HAND_NAMES, type BestHand } from './bestHand';
-import { dateOfDay, monthDays, stepMonth, streaks, type DailyResult, type Month } from './daily';
+import { dateOfDay, isLate, monthDays, stepMonth, streaks, type DailyResult, type Month } from './daily';
 import type { DailyRun } from './save';
 import { formatScore } from './share';
 
@@ -58,9 +58,11 @@ export interface DailyPage {
   last?: number;
   /** The unfinished run of the selected day. */
   run: DailyRun | null;
+  /** What to say of posting a run of the selected day, if one would be posted. */
+  notice?: string;
 }
 
-export function dailyView(results: Record<string, DailyResult>, { today, selected, month, last = today, run }: DailyPage): DailyView {
+export function dailyView(results: Record<string, DailyResult>, { today, selected, month, last = today, run, notice = '' }: DailyPage): DailyView {
   const result = results[selected];
   const { current, longest, played } = streaks(results, today);
   const { blanks, days } = monthDays(month.year, month.month);
@@ -70,6 +72,7 @@ export function dailyView(results: Record<string, DailyResult>, { today, selecte
     line: stateLine(result, run, selected < today),
     play: result ? 'Play again for practice' : run ? 'Resume' : selected < today ? 'Play this tide' : 'Play',
     share: !!result && result.score > 0,
+    notice: !result && !(run ? run.late : isLate(selected, today)) ? notice : '',
     stats: [
       ['Streak', current],
       ['Longest', longest],

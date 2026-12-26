@@ -40,17 +40,43 @@ export function withoutChallenge(search: string): string {
   return rest.length > 0 ? `?${rest.join('&')}` : '';
 }
 
-export function shareText(
-  challenge: Challenge,
-  { hand, chain, practice }: { hand: BestHand | null; chain: number; practice?: boolean },
-  url: string,
-): string {
+/** A run is shown as this many equal stretches: half a minute each in a tide of three. */
+export const STRETCHES = 6;
+
+/** The creature for a stretch, by the least points that earn it, biggest first. */
+const CREATURES = [
+  [5000, '🐳'],
+  [2500, '🐬'],
+  [1000, '🐟'],
+  [1, '🐚'],
+  [0, '💧'],
+] as const;
+
+/** `stretches` holds the points of each one survived: fewer than all means the tide won in the next. */
+export function stretchLine(stretches: readonly number[]): string {
+  const line = stretches.map((points) => CREATURES.find(([least]) => points >= least)![1]).join('');
+  return stretches.length < STRETCHES ? `${line}🏖️` : line;
+}
+
+export interface ShareDetails {
+  hand: BestHand | null;
+  chain: number;
+  practice?: boolean;
+  stretches?: readonly number[];
+  /** Days in a row; only for today's tide. */
+  streak?: number;
+}
+
+/** Plain text, for SMS and chat: no markdown, and the whole link on the last line. */
+export function shareText(challenge: Challenge, { hand, chain, practice, stretches, streak = 0 }: ShareDetails, url: string): string {
   const daily = challenge.mode === 'daily';
-  const result = [`🌊 ${formatScore(challenge.score)}${practice ? ' in practice' : ''}`];
-  if (hand) result.push(`best hand: ${BEST_HAND_NAMES[hand]}`);
+  const result = [`${formatScore(challenge.score)} points${practice ? ' in practice' : ''}`];
+  if (hand) result.push(BEST_HAND_NAMES[hand]);
   if (chain >= 2) result.push(`${chain}-chain`);
+  if (streak >= 2) result.push(`${streak}-day streak`);
   return [
-    `Poker Crash · ${challengeName(challenge)}`,
+    `Poker Crash 🌊 ${challengeName(challenge)}`,
+    ...(stretches && challenge.mode !== 'endless' ? [stretchLine(stretches)] : []),
     result.join(' · '),
     `${daily ? '' : 'Same tiles, your turn. '}Can you beat it? ${url}`,
   ].join('\n');

@@ -10,7 +10,7 @@ import pytest
 
 PATH = Path(__file__).resolve().parents[1] / "daily_scores.py"
 
-EVENT = {"event_type": "daily.finished", "day": 12, "name": "Salty Otter", "score": 4200, "time_up": True, "seconds": 180}
+EVENT = {"event_type": "daily.finished", "day": 12, "score": 4200, "time_up": True, "seconds": 180}
 
 
 @pytest.fixture
@@ -46,13 +46,13 @@ def never(*a, **k):
 
 
 def test_format(lam):
-    base = "🌊 **Salty Otter** scored **4,200** in Daily Tide #12"
+    base = "🌊 **4,200** points in Daily Tide #12"
     assert lam.format_message(EVENT) == base
     full = {**EVENT, "hand": "full house", "chain": 3}
     assert lam.format_message(full) == base + " · best hand: full house · 3-chain"
     lost = {**full, "time_up": False, "seconds": 92}
     assert lam.format_message(lost) == base + " · best hand: full house · 3-chain · the tide won after 1:32"
-    assert "\\@everyone" in lam.format_message({**EVENT, "name": "@everyone"})
+    assert "\\@everyone" in lam.format_message({**EVENT, "hand": "@everyone"})
     assert lam.format_message({"event_type": "future.thing"}) is None
 
 
@@ -63,7 +63,7 @@ def test_handler_posts_with_allowed_mentions_and_user_agent(lam, monkeypatch):
     [(req, timeout), _] = sent
     assert timeout == 5 and req.full_url == lam.ssm_stub.value
     body = json.loads(req.data)
-    assert body["allowed_mentions"] == {"parse": []} and "Salty Otter" in body["content"]
+    assert body["allowed_mentions"] == {"parse": []} and "4,200" in body["content"]
     assert req.get_header("User-agent") == "poker-crash-daily-scores/1.0"
     lam.handler({"Records": [record("3", EVENT)]})
     assert lam.ssm_stub.calls == 1  # cached across invocations
@@ -81,7 +81,7 @@ def test_failures_are_reported_per_record(lam, monkeypatch, caplog):
 
     monkeypatch.setattr(lam.urllib.request, "urlopen", fake_urlopen)
     names = ["GOOD", "BAD429", "BAD503", "BADNET", "BAD404"]
-    records = [record(name, {**EVENT, "name": name}) for name in names]
+    records = [record(name, {**EVENT, "hand": name}) for name in names]
     records += [record("garbage", "not json"), record("list", "[]"), record("short", {"event_type": "daily.finished"})]
     records += [record("unknown", {"event_type": "x"})]
     out = lam.handler({"Records": records})

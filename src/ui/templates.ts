@@ -142,8 +142,9 @@ export const PAGE = `
        <h2 id="daily-title"></h2>
        <p id="daily-date"></p>
        <p id="daily-state" aria-live="polite"></p>
+       <p class="post-notice" id="daily-post" hidden></p>
        <div class="daily-actions">
-         ${button('daily-play', 'Play', ' id="daily-play" class="lead"')}${button('daily-share', 'Share', ' id="daily-share" hidden')}
+         ${button('daily-play', 'Play', ' id="daily-play" class="lead"')}${button('daily-share', 'Share', ' id="daily-share" hidden')}${button('daily-copy', 'Copy text', ' id="daily-copy" hidden')}
        </div>
        <div class="shared"></div>
        <dl class="results" id="daily-stats"></dl>
@@ -169,18 +170,6 @@ export const PAGE = `
      <div class="shared"></div>`,
   )}
   ${panel(
-    'discord',
-    'Post to Discord',
-    `<h2 id="discord-title"></h2>
-     <p id="discord-what"></p>
-     <p id="discord-nick" aria-live="polite"></p>
-     <p id="discord-terms"></p>
-     <div class="menu">
-       ${button('discord-agree', '', ' id="discord-agree" class="lead"')}
-       ${button('discord-name', 'Another name')}${button('back', 'Not now')}
-     </div>`,
-  )}
-  ${panel(
     'challenge',
     'A friend’s challenge',
     `<h2>A friend sent you a tide</h2>
@@ -189,6 +178,7 @@ export const PAGE = `
      <dl class="results challenge-score"><div class="stat"><dt>Score to beat</dt><dd id="challenge-target"></dd></div></dl>
      <p id="challenge-rule"></p>
      <p id="challenge-note"></p>
+     <p class="post-notice" id="challenge-post" hidden></p>
      <div class="menu">
        ${button('challenge-play', 'Take it on', ' id="challenge-play" class="lead"')}
        ${button('howto', 'How to play')}${button('quit', 'Title')}
