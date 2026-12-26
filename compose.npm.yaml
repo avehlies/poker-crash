@@ -1,0 +1,12 @@
+# Puts the game on Nginx Proxy Manager's Docker network and opens no port on
+# the host. Set NPM_NETWORK to that network's name (see `docker network ls`).
+services:
+  poker-crash:
+    ports: !reset []
+    networks:
+      - npm
+
+networks:
+  npm:
+    external: true
+    name: ${NPM_NETWORK:?set NPM_NETWORK to the name of the Nginx Proxy Manager network}

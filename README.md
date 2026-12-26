@@ -70,6 +70,42 @@ writes `sw.js`, which keeps the built files; a new version is downloaded in the
 background and takes over once every tab of the old one has been closed. Serve
 `sw.js` and `index.html` without long-lived HTTP caching.
 
+## Hosting with Docker
+
+`compose.yaml` builds the site and serves it with nginx on port 8080:
+
+```sh
+docker compose up -d --build
+```
+
+Set `POKER_CRASH_PORT` to use another port. To update, `git pull` and run the
+same command again.
+
+### Behind Nginx Proxy Manager
+
+If Nginx Proxy Manager runs in Docker on the same machine, join its network, so
+the game needs no open port. Find the network's name with `docker network ls`,
+then put these two lines in a `.env` file beside `compose.yaml`:
+
+```sh
+NPM_NETWORK=your_npm_network
+COMPOSE_FILE=compose.yaml:compose.npm.yaml
+```
+
+Run `docker compose up -d --build`, then add a Proxy Host:
+
+| Field | Value |
+| --- | --- |
+| Domain names | your domain |
+| Scheme | `http` |
+| Forward hostname | `poker-crash` (or this machine's LAN address, without `compose.npm.yaml`) |
+| Forward port | `8080` |
+| Cache Assets | off, as the server sends its own cache rules |
+| SSL | request a certificate and turn on Force SSL |
+
+HTTPS matters: browsers allow offline play and installing only over HTTPS, and
+may hide controllers from pages without it.
+
 ## Layout
 
 | Path | Contents |
