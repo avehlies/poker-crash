@@ -23,8 +23,16 @@ resource "aws_iam_role_policy_attachment" "k3s_ssm" {
 data "aws_iam_policy_document" "k3s" {
   statement {
     sid       = "ReadSecrets"
-    actions   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"]
+    actions   = ["ssm:GetParameter", "ssm:GetParameters"]
     resources = ["arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter/poker-crash/*"]
+  }
+  # The web server has no business with the Discord webhook. A Deny, because AmazonSSMManagedInstanceCore allows
+  # reading any parameter. (No GetParametersByPath above: on a parent path it would get round this.)
+  statement {
+    sid       = "NotTheDiscordWebhook"
+    effect    = "Deny"
+    actions   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParameterHistory", "ssm:GetParametersByPath"]
+    resources = ["arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter/poker-crash/discord/*"]
   }
   statement {
     sid       = "PullImages"

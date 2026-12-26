@@ -11,7 +11,8 @@
     "build": "npm run typecheck && vite build",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.core.json",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "build:intake": "vite build --config services/intake/vite.config.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

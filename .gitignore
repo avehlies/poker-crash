@@ -15,3 +15,8 @@ playwright-report/
 !*.tfvars.example
 backend.hcl
 crash.log
+terraform/aws/.build/
+
+# Python
+__pycache__/
+.pytest_cache/
