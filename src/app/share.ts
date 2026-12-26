@@ -31,17 +31,26 @@ export const formatScore = (score: number) => score.toLocaleString('en-US');
 
 const TITLES = { sprint: 'Sprint', endless: 'Endless' } as const;
 
+export const challengeName = (challenge: Challenge) =>
+  challenge.mode === 'daily' ? `Daily Tide #${challenge.day}` : TITLES[challenge.mode];
+
+/** A query string with the challenge taken out and the rest as it was. */
+export function withoutChallenge(search: string): string {
+  const rest = search.slice(1).split('&').filter((part) => part && !new URLSearchParams(part).has('c'));
+  return rest.length > 0 ? `?${rest.join('&')}` : '';
+}
+
 export function shareText(
   challenge: Challenge,
-  { hand, chain }: { hand: BestHand | null; chain: number },
+  { hand, chain, practice }: { hand: BestHand | null; chain: number; practice?: boolean },
   url: string,
 ): string {
   const daily = challenge.mode === 'daily';
-  const result = [`🌊 ${formatScore(challenge.score)}`];
+  const result = [`🌊 ${formatScore(challenge.score)}${practice ? ' in practice' : ''}`];
   if (hand) result.push(`best hand: ${BEST_HAND_NAMES[hand]}`);
   if (chain >= 2) result.push(`${chain}-chain`);
   return [
-    `Poker Crash · ${challenge.mode === 'daily' ? `Daily Tide #${challenge.day}` : TITLES[challenge.mode]}`,
+    `Poker Crash · ${challengeName(challenge)}`,
     result.join(' · '),
     `${daily ? '' : 'Same tiles, your turn. '}Can you beat it? ${url}`,
   ].join('\n');

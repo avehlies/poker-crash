@@ -25,6 +25,18 @@ Settings hold music and effects volume, mute, reduced motion, high-contrast
 tiles, left- or right-handed buttons, vibration, fullscreen and reset progress.
 They are kept with best scores, daily results and progress in `localStorage`.
 
+## Sharing
+
+Daily results, any played day on the Daily Tide screen, and Sprint and Endless
+results can be shared as a few lines of text ending in a link: through the share
+sheet on touch devices, else by copying. The link is the address the game is
+served from plus `?c=1-<mode>-<day or seed>-<score>`, such as
+`?c=1-daily-12-18450`. Opening it offers the same tiles and the score to beat.
+A Daily Tide link may be a day ahead, for friends further east.
+
+It is all on the honor system: there is no server, nothing is verified, and the
+score to beat is whatever the link says.
+
 ## Run
 
 Needs Node 22.12 or newer.
@@ -40,7 +52,7 @@ npm run e2e        # Playwright, against a production build on port 4173
 
 The browser tests use `/opt/pw-browsers/chromium` when it exists; otherwise run
 `npx playwright install chromium` once. Add `?seed=123` to the URL for a
-repeatable game. In development, or with `?debug`, `window.__pokerCrash` exposes
+repeatable game (a challenge link's seed wins over it). In development, or with `?debug`, `window.__pokerCrash` exposes
 the state, tick stepping and a pause for the loop.
 
 ## Controls
