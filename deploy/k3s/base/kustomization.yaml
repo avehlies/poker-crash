@@ -1,0 +1,13 @@
+# Poker Crash on k3s (the AWS deployment, docs/deploy-ec2.md). The Deploy workflow sets the image tag with
+# `kustomize edit set image` and renders this to one manifests.yaml per release.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - web.yaml
+images:
+  # A placeholder, not a real tag: the Deploy workflow always replaces it, and a render that skips that step ends
+  # in ImagePullBackOff instead of quietly running a `latest` image.
+  - name: poker-crash
+    newName: poker-crash
+    newTag: set-by-deploy-workflow

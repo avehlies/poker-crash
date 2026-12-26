@@ -11,3 +11,6 @@ tests
 .DS_Store
 Dockerfile
 compose*.yaml
+deploy
+docs
+terraform

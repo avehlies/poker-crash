@@ -1,5 +1,6 @@
 # Build the static site, then serve it with nginx as a non-root user.
-FROM node:22-alpine AS build
+# The site is the same for every processor, so build on this machine's own.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci

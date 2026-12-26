@@ -1,0 +1,10 @@
+# Copy to terraform.tfvars (gitignored).
+aws_account_id     = "123456789012" # Poker Crash's own account
+cloudflare_zone_id = "0123456789abcdef0123456789abcdef" # Cloudflare dashboard → pokercrash.com → Overview → API
+# region        = "us-east-2"
+# domain        = "pokercrash.com"
+# instance_type = "t4g.small"
+# spot          = true
+# If `gh api repos/avehlies/poker-crash/actions/oidc/customization/sub` shows "use_immutable_subject": true,
+# copy its sub_claim_prefix here:
+# github_oidc_sub_prefix = "repo:owner@123/name@456"
