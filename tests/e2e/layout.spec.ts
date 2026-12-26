@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { finishTimed, open, overflow, setDate, watchErrors } from './helpers';
+import { finishTimed, open, overflow, screen, setDate, URL, watchErrors } from './helpers';
 
 const SIZES = [
   [375, 667],
@@ -55,6 +55,25 @@ for (const [width, height] of SIZES) {
         await page.locator('#pause').click();
         await click(page, 'Quit to title');
       }
+      expect(errors).toEqual([]);
+    });
+
+    test('a challenge and its results fit without scrolling', async ({ page }) => {
+      const errors = watchErrors(page);
+      await setDate(page, '2027-01-27');
+      await page.goto(`${URL}&c=1-daily-33-12500`);
+      await page.waitForFunction(() => !!window.__pokerCrash);
+      const check = async (where: string) => {
+        expect(await overflow(page), where).toEqual([]);
+        if ((await screen(page)) === 'playing') return;
+        const hidden = await page.locator('.panel:not([hidden])').evaluate((p) => p.scrollHeight - p.clientHeight);
+        expect(hidden, where).toBeLessThanOrEqual(1);
+      };
+      await check('challenge');
+      await click(page, 'Take it on');
+      await check('challenge game');
+      await finishTimed(page);
+      await check('challenge results');
       expect(errors).toEqual([]);
     });
   });

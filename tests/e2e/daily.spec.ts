@@ -40,7 +40,8 @@ test('controller only: play today’s tide, save, resume, finish and see it in t
   await finishTimed(page);
   await expect(page.locator('#over-title')).toHaveText('Time!');
   await expect(page.locator('#results')).toContainText('1,200');
-  await expect(page.getByRole('button', { name: 'Calendar' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeFocused();
+  await padFocus(page, 'Calendar');
   await press(page, 'a');
   expect(await screen(page)).toBe('daily');
   const today = page.getByRole('button', { name: 'January 10, Daily Tide 16, played, 1,200 points, today' });

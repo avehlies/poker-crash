@@ -141,7 +141,10 @@ export const PAGE = `
        <h2 id="daily-title"></h2>
        <p id="daily-date"></p>
        <p id="daily-state" aria-live="polite"></p>
-       ${button('daily-play', 'Play', ' id="daily-play" class="lead"')}
+       <div class="daily-actions">
+         ${button('daily-play', 'Play', ' id="daily-play" class="lead"')}${button('daily-share', 'Share', ' id="daily-share" hidden')}
+       </div>
+       <div class="shared"></div>
        <dl class="results" id="daily-stats"></dl>
      </div>
      <div class="calendar">
@@ -160,7 +163,22 @@ export const PAGE = `
     `<h2 id="over-title"></h2>
      ${keeper('over')}
      <dl class="results" id="results"></dl>
-     <div class="menu" id="over-menu"></div>`,
+     <div class="menu" id="over-menu"></div>
+     <div class="shared"></div>`,
+  )}
+  ${panel(
+    'challenge',
+    'A friend’s challenge',
+    `<h2>A friend sent you a tide</h2>
+     ${keeper('challenge')}
+     <p id="challenge-what"></p>
+     <dl class="results challenge-score"><div class="stat"><dt>Score to beat</dt><dd id="challenge-target"></dd></div></dl>
+     <p id="challenge-rule"></p>
+     <p id="challenge-note"></p>
+     <div class="menu">
+       ${button('challenge-play', 'Take it on', ' id="challenge-play" class="lead"')}
+       ${button('howto', 'How to play')}${button('quit', 'Title')}
+     </div>`,
   )}
   <p class="hint"></p>
 </div>

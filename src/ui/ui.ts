@@ -8,13 +8,24 @@ import { PIM_LINES, pimSvg, type PimMood } from './pim';
 import { PAGE, SWELL_COSTS } from './templates';
 import { formatTime } from './time';
 
-export type Screen = 'title' | 'howto' | 'settings' | 'confirm' | 'puzzles' | 'daily' | 'playing' | 'paused' | 'over';
+export type Screen = 'title' | 'howto' | 'settings' | 'confirm' | 'puzzles' | 'daily' | 'challenge' | 'playing' | 'paused' | 'over';
 
 export interface Hud {
   score: number;
   level: number;
   chain: number;
   best: number;
+  /** `best` is a friend's score. */
+  target?: boolean;
+}
+
+/** A friend's challenge, before it is taken on. */
+export interface ChallengeView {
+  what: string;
+  target: string;
+  rule: string;
+  note: string;
+  play: string;
 }
 
 export interface MenuItem {
@@ -58,6 +69,8 @@ export interface DailyView {
   date: string;
   line: string;
   play: string;
+  /** There is a counted score to share. */
+  share: boolean;
   stats: [string, number][];
   month: { name: string; prev: boolean; next: boolean; blanks: number; days: CalendarDay[] };
 }
@@ -198,6 +211,20 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
     if (name === 'music' || name === 'effects') onVolume(name, Number(input.value));
   });
 
+  /** What came of sharing, below the current panel's buttons. */
+  function clearShare() {
+    for (const holder of root.querySelectorAll('.shared')) holder.replaceChildren();
+  }
+
+  function shareNote(message: string, ...rest: HTMLElement[]) {
+    const holder = panel()?.querySelector<HTMLElement>('.shared');
+    if (!holder) return;
+    const line = document.createElement('p');
+    line.textContent = message;
+    holder.replaceChildren(line, ...rest);
+    holder.scrollIntoView({ block: 'nearest' });
+  }
+
   setPim('idle');
   setSwell(0);
 
@@ -255,6 +282,7 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
     show(next: Screen, focusAction?: string) {
       screen = next;
       root.dataset.screen = next;
+      clearShare();
       overlay.hidden = next === 'playing';
       find('.controls').inert = next !== 'playing';
       for (const p of panels) p.hidden = p.dataset.screen !== next;
@@ -306,7 +334,43 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       else list[0]?.focus();
     },
 
-    hud({ score, level, chain, best }: Hud) {
+    clearShare,
+
+    copied() {
+      const message = 'Copied. Paste it to a friend.';
+      shareNote(message);
+      announce.textContent = message;
+    },
+
+    /** Nothing could copy it, so it is shown, selected if a finger or mouse is in use. */
+    copyByHand(text: string, select: boolean) {
+      const field = document.createElement('textarea');
+      field.value = text;
+      field.readOnly = true;
+      field.setAttribute('aria-label', 'Text to share');
+      shareNote('Copy this:', field);
+      // Tall enough for all of it, however the link wraps.
+      field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
+      field.parentElement?.scrollIntoView({ block: 'nearest' });
+      if (select) {
+        field.focus({ preventScroll: true });
+        field.select();
+        field.scrollTop = 0;
+      }
+      announce.textContent = 'Couldn’t copy. The text to share is shown: copy this.';
+    },
+
+    challenge({ what, target, rule, note, play }: ChallengeView) {
+      setText('#challenge-what', what);
+      setText('#challenge-target', target);
+      setText('#challenge-rule', rule);
+      setText('#challenge-note', note);
+      find('#challenge-note').hidden = !note;
+      setText('#challenge-play', play);
+    },
+
+    hud({ score, level, chain, best, target }: Hud) {
+      setText('.stat.best dt', target ? 'To beat' : 'Best');
       setText('#score', score);
       setText('#level', level);
       setText('#chain', chain > 1 ? `×${chain}` : '–');
@@ -373,7 +437,8 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       setText('#daily-line', line);
     },
 
-    daily({ title, date, line, play, stats, month }: DailyView) {
+    daily({ title, date, line, play, share, stats, month }: DailyView) {
+      find('#daily-share').hidden = !share;
       setText('#daily-title', title);
       setText('#daily-date', date);
       setText('#daily-state', line);

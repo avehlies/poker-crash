@@ -105,6 +105,7 @@ describe('sharing', () => {
     expect(shareText({ mode: 'daily', day: 12, score: 18450 }, { hand: 'fullHouse', chain: 4 }, 'URL')).toBe(
       'Poker Crash · Daily Tide #12\n🌊 18,450 · best hand: full house · 4-chain\nCan you beat it? URL',
     );
+    expect(shareText({ mode: 'daily', day: 1, score: 900 }, { hand: null, chain: 1, practice: true }, 'URL')).toContain('🌊 900 in practice\n');
     expect(shareText({ mode: 'sprint', seed: 1, score: 0 }, { hand: null, chain: 1 }, 'URL')).toBe(
       'Poker Crash · Sprint\n🌊 0\nSame tiles, your turn. Can you beat it? URL',
     );

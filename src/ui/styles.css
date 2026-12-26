@@ -398,6 +398,9 @@ td:last-child { text-align: right; white-space: nowrap; }
 .menu { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .menu button { padding: 8px 6px; }
 .menu:has(> :nth-child(4):last-child), #over-menu { grid-template-columns: 1fr; }
+/* Three or four results buttons share two columns; an odd first one takes a whole row. */
+#over-menu:has(> :nth-child(3)) { grid-template-columns: 1fr 1fr; }
+#over-menu:has(> :nth-child(3):last-child) > :first-child { grid-column: 1 / -1; }
 .setting { display: grid; grid-template-columns: 5em 1fr; align-items: center; gap: 8px; font-weight: 700; text-align: left; }
 input[type='range'] { width: 100%; min-height: 44px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
 input:focus { outline: 4px solid var(--warm); outline-offset: 2px; border-radius: 8px; }
@@ -424,7 +427,8 @@ button.lead:active:not(:disabled), button.lead:active small { background: var(--
 #daily-date { font-weight: 700; color: var(--accent); }
 #daily-state { min-height: 2.6em; font-size: 0.92rem; line-height: 1.3; text-wrap: balance; }
 /* Room for the focus ring. */
-#daily-play { margin: 3px 0; }
+.daily-actions { display: flex; gap: 10px; margin: 3px 0; }
+#daily-play { flex: 1; }
 #app #daily-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 #daily-stats .stat { display: flex; flex-direction: column; justify-content: space-between; }
 #daily-stats dt { letter-spacing: 0.04em; }
@@ -472,6 +476,33 @@ button.lead:active:not(:disabled), button.lead:active small { background: var(--
 #days button:disabled { color: #6f939a; background: none; border-color: transparent; }
 #days button:focus { box-shadow: 0 0 0 8px rgba(3, 20, 30, 0.85); z-index: 1; }
 
+/* A friend's challenge, and what came of sharing. */
+#challenge-what { font-size: 1.1rem; font-weight: 800; color: var(--accent); }
+#app .challenge-score { grid-template-columns: 1fr; }
+.challenge-score dt { font-size: 0.75rem; }
+.challenge-score dd { font-size: 2.4rem; color: var(--warm); }
+#challenge-note { font-size: 0.9rem; color: var(--warm); text-wrap: balance; }
+.menu #challenge-play { flex-direction: row; justify-content: center; }
+/* A fifth result takes a whole row. */
+.results > .stat:last-child:nth-child(odd):nth-child(5) { grid-column: 1 / -1; }
+.shared { display: flex; flex-direction: column; gap: 4px; font-weight: 700; color: var(--warm); }
+.shared:empty { display: none; }
+.shared p { margin: 0; }
+.shared textarea {
+  width: 100%;
+  padding: 6px 8px;
+  font: 500 0.78rem/1.35 ui-monospace, monospace;
+  color: var(--foam);
+  background: var(--deep);
+  border: 1.5px solid var(--edge);
+  border-radius: 10px;
+  resize: none;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+  touch-action: pan-y;
+}
+
 /* Portrait phones: seven columns of thumb-sized days. */
 @media (max-width: 420px) {
   .panel[data-screen='daily'] { padding: 14px 10px; }
@@ -507,6 +538,23 @@ button.lead:active:not(:disabled), button.lead:active small { background: var(--
   .panel[data-screen='title'] > .best-line { grid-column: 1 / -1; }
   .panel[data-screen='title'] .tagline { font-size: 0.8rem; }
   .panel[data-screen='settings'], .panel[data-screen='puzzles'] { width: min(100%, 720px); }
+  /* Results and challenges in halves too: who and what on the left, the choices on the right. */
+  .panel[data-screen='over'], .panel[data-screen='challenge'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    width: min(100%, 720px);
+    column-gap: 16px;
+    align-content: center;
+  }
+  .panel[data-screen='over'] > *, .panel[data-screen='challenge'] > * { grid-column: 1; }
+  .panel[data-screen='over'] > h2, .panel[data-screen='challenge'] > h2 { grid-column: 1 / -1; }
+  .panel[data-screen='over'] > .results { grid-column: 2; grid-row: 2; }
+  .panel[data-screen='over'] > .keeper { grid-row: 2; }
+  .panel[data-screen='over'] > .menu { grid-column: 1 / -1; grid-row: 3; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .panel[data-screen='over'] > .menu > :first-child { grid-column: auto; }
+  .panel[data-screen='over'] > .shared { grid-column: 1 / -1; }
+  .panel[data-screen='over']:has(> .results:empty) > .keeper { grid-column: 1 / -1; }
+  .panel[data-screen='challenge'] > .menu { grid-column: 2; grid-row: 2 / span 4; align-content: center; }
   .panel[data-screen='daily'] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -537,6 +585,13 @@ button.lead:active:not(:disabled), button.lead:active small { background: var(--
   .panel[data-screen='title'] .logo { max-height: 128px; }
   .panel[data-screen='title'] .keeper .pim-slot { width: 52px; height: 62px; }
   .panel[data-screen='title'] .tagline { font-size: 0.9rem; }
+}
+
+/* Short portrait phones: the calendar, with a line about sharing, needs the room. */
+@media (max-aspect-ratio: 1/1) and (max-height: 750px) {
+  .panel[data-screen='daily'] { gap: 6px; padding-top: 8px; padding-bottom: 8px; }
+  .daily-info { gap: 5px; }
+  #daily-state { min-height: 1.3em; }
 }
 
 /* Short portrait phones: keep the coach small. */
