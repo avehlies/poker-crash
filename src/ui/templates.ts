@@ -17,7 +17,11 @@ const power = (name: keyof typeof SWELL_COSTS, label: string, d: string) =>
 const panel = (screen: string, label: string, body: string) =>
   `<section class="panel" data-screen="${screen}" role="dialog" aria-label="${label}" hidden>${body}</section>`;
 
-const button = (action: string, text: string) => `<button type="button" data-action="${action}">${text}</button>`;
+const button = (action: string, text: string, extra = '') =>
+  `<button type="button" data-action="${action}"${extra}>${text}</button>`;
+
+const slider = (name: string, label: string) =>
+  `<label class="setting">${label}<input type="range" data-setting="${name}" min="0" max="100" step="10" aria-label="${label} volume" /></label>`;
 
 /** Rank 0..4 (10..A) followed by suit s h d c, as in the tests. */
 const HANDS: [string, string, string, string][] = [
@@ -34,6 +38,21 @@ const handRows = HANDS.map(
     `<tr><th scope="row">${name}</th><td><span class="example" role="img" aria-label="${spoken}" data-cards="${cards}"></span></td><td>${points}</td></tr>`,
 ).join('');
 
+/** Action, then touch or mouse, keyboard and controller. */
+const CONTROLS: [string, string, string, string][] = [
+  ['Slide', 'Drag a tile', 'Arrows, then A / D', 'Stick, then X / B or right stick'],
+  ['Raise', 'Hold Raise', 'Shift or Space', 'RT or RB'],
+  ['Break', 'Break, then a tile', 'Q', 'Y'],
+  ['Slow', 'Slow', 'W', 'LB'],
+  ['Crash', 'Crash', 'E', 'LT'],
+  ['Pause', 'Pause', 'Esc or P', 'Start'],
+  ['Undo, hint, reset', 'Buttons', 'U, H, R', 'Y, LB, View'],
+];
+
+const controlRows = CONTROLS.map(
+  ([name, ...cells]) => `<tr><th scope="row">${name}</th>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`,
+).join('');
+
 const stat = (id: string, name: string) => `<div class="stat ${id}"><dt>${name}</dt><dd id="${id}">0</dd></div>`;
 
 export const PAGE = `
@@ -43,11 +62,15 @@ export const PAGE = `
   <div class="status">
     <p class="pim-line"></p>
     <span id="timer" role="timer" aria-label="Time left" hidden></span>
-    <span id="goal" hidden></span>
     <p id="last-hand"></p>
   </div>
+  <section id="coach" aria-label="Goal">
+    <h2 id="coach-title"></h2>
+    <p id="coach-text"></p>
+    <div class="coach-pim"><div class="pim-slot"></div><p class="pim-line" aria-live="polite"></p></div>
+  </section>
 </header>
-<div class="board" id="board" aria-label="Game board"></div>
+<div class="board" id="board" aria-label="Game board"><p id="banner" role="status" hidden></p></div>
 <div class="controls">
   <div class="swell-meter" role="meter" aria-label="Swell" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="0">
     <span class="swell-fill"></span>
@@ -57,18 +80,26 @@ export const PAGE = `
   ${power('break', 'Break', 'M5 4h14l-1 16H6ZM13 4l-3 7 4 2-3 7')}
   ${power('slow', 'Slow', 'M3 9q4.5-4 9 0t9 0M3 16q4.5-3 9 0t9 0')}
   ${power('crash', 'Crash', 'M3 19c2-9 8-15 14-13 5 2 4 9-1 8M3 19q5-4 9 0t9 0')}
+  ${button('undo', 'Undo', ' class="for-puzzle"')}${button('reset', 'Reset', ' class="for-puzzle"')}${button('hint', 'Hint', ' class="for-puzzle"')}
+  ${button('prev', 'Back', ' class="for-tutorial"')}${button('skip', 'Skip', ' class="for-tutorial"')}
   <button type="button" id="raise">Raise</button>
   <button type="button" id="pause" data-action="pause">Pause</button>
   <p class="hint"></p>
 </div>
+<div class="note" id="rotate" hidden><span>Tiles are bigger upright: turn your phone.</span>${button('dismiss-rotate', 'OK')}</div>
+<p class="note" id="soundhint" hidden>Press a key or click for sound</p>
 <div class="overlay" id="overlay">
   ${panel(
     'title',
     'Title',
     `<h1>${LOGO}</h1>
      ${keeper('title')}
-     <p>The tide is bringing in sea glass. Slide it into poker hands before it reaches the top.</p>
-     ${button('play', 'Play')}${button('howto', 'How to play')}
+     <p class="tagline">The tide is bringing in sea glass. Slide it into poker hands before it reaches the top.</p>
+     <div class="menu">
+       ${button('endless', 'Endless')}${button('sprint', 'Sprint (3 min)')}
+       ${button('puzzles', 'Puzzles')}${button('learn', 'Learn')}
+       ${button('howto', 'How to play')}${button('settings', 'Settings')}
+     </div>
      <p class="best-line"></p>`,
   )}
   ${panel(
@@ -78,20 +109,38 @@ export const PAGE = `
      <p>Slide tiles sideways. Line them up across or up and down.</p>
      <table><thead><tr><th scope="col">Hand</th><th scope="col">Example</th><th scope="col">Points</th></tr></thead><tbody>${handRows}</tbody></table>
      <p>Hands made by falling tiles start a chain and multiply their points. Tiles resting in the top row give you two seconds to clear them.</p>
+     <p>Clearing tiles fills the Swell. Break (200) removes one tile, Slow (350) holds the tide back for 8 seconds, and Crash (1000) washes away the bottom two rows.</p>
+     <p>Kelp holds a tile still and ice keeps it out of hands, until a hand clears right beside it. In the Storm Drain the tide surges.</p>
+     <table class="controls-table"><thead><tr><th scope="col">Do</th><th scope="col">Touch, mouse</th><th scope="col">Keys</th><th scope="col">Controller</th></tr></thead><tbody>${controlRows}</tbody></table>
      ${button('back', 'Back')}`,
   )}
   ${panel(
-    'paused',
-    'Paused',
-    `<h2>Paused</h2>${button('resume', 'Resume')}${button('howto', 'How to play')}${button('restart', 'Restart')}${button('quit', 'Quit to title')}`,
+    'settings',
+    'Settings',
+    `<h2>Settings</h2>
+     ${slider('music', 'Music')}${slider('effects', 'Effects')}
+     <div class="menu">
+       ${button('toggle-muted', '')}${button('toggle-reducedMotion', '')}
+       ${button('toggle-highContrast', '')}${button('toggle-hand', '')}
+       ${button('toggle-vibration', '')}${button('fullscreen', 'Fullscreen')}
+       ${button('reset-progress', 'Reset progress')}${button('back', 'Back')}
+     </div>`,
   )}
   ${panel(
+    'confirm',
+    'Reset progress?',
+    `<h2>Reset progress?</h2><p>Best scores, solved puzzles and the tutorial mark will be washed away. Settings stay.</p>
+     ${button('back', 'Keep them')}${button('confirm-reset', 'Yes, reset')}`,
+  )}
+  ${panel('puzzles', 'Puzzles', `<h2>Puzzles</h2><div id="puzzle-grid"></div>${button('back', 'Back')}`)}
+  ${panel('paused', 'Paused', `<h2>Paused</h2><div class="menu" id="pause-menu"></div>`)}
+  ${panel(
     'over',
-    'Game over',
-    `<h2>The tide won</h2>
+    'Results',
+    `<h2 id="over-title"></h2>
      ${keeper('over')}
-     <dl class="results">${stat('final-score', 'Score')}${stat('final-chain', 'Best chain')}${stat('final-level', 'Level')}${stat('final-best', 'Best score')}</dl>
-     ${button('restart', 'Play again')}${button('quit', 'Title')}`,
+     <dl class="results" id="results"></dl>
+     <div class="menu" id="over-menu"></div>`,
   )}
   <p class="hint"></p>
 </div>

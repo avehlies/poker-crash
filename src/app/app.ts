@@ -1,24 +1,66 @@
-import type { GameEvent } from '../core';
+import { createAudio } from '../audio';
+import { createConfig, parseLayout, type GameEvent, type SwellAction } from '../core';
 import { createGamepadInput, type PadSnapshot } from '../input/gamepad';
 import { isRaiseKey, keyAction } from '../input/keyboard';
 import { listenPointer } from '../input/pointer';
 import type { Action, Context, Device } from '../input/types';
+import { PUZZLES, type Puzzle, type PuzzleGroup } from '../levels/puzzles';
+import { THEMES, themeForLevel, type ThemeId } from '../levels/themes';
+import { TUTORIAL } from '../levels/tutorial';
 import { createScene, handName } from '../render/scene';
-import { createUi, type Screen } from '../ui/ui';
+import type { PlayMode } from '../ui/hints';
+import { createUi, type MenuItem, type Screen } from '../ui/ui';
+import { vibrate } from './feedback';
 import { createAccumulator } from './loop';
-import { loadBest, newSeed, saveBest } from './platform';
+import { newSeed } from './platform';
+import { nextPuzzle, unlockedPuzzles } from './puzzles';
+import { canFullscreen, createWakeLock, toggleFullscreen } from './pwa';
+import { defaultProgress, loadSave, writeSave } from './save';
 import { createSession, type Session } from './session';
+import { atRest, canStillPass, instructionFor, newStepGame, passes, swellTargetId, type Verdict } from './tutorial';
+
+/** The Endless twists by level, taken from the level themes. */
+const TWISTS = Array.from({ length: THEMES[THEMES.length - 1]!.firstLevel }, (_, i) => themeForLevel(i + 1).twist);
+const PUZZLE_THEMES: Record<PuzzleGroup, ThemeId> = {
+  Shore: 'lowTide',
+  Reef: 'kelpMarket',
+  Deep: 'stormDrain',
+  Trench: 'iceShelf',
+};
+/** Ticks a tutorial result stays on screen. */
+const TUTORIAL_PAUSE = 100;
+const BANNER_TICKS = 180;
+/** A Back press this soon after a game ends is not meant for the results. */
+const RESULTS_GUARD_MS = 600;
 
 export async function startApp(root: HTMLElement) {
-  let screen: Screen = 'title';
-  /** Where "Back" leaves the How to play screen for. */
-  let howtoFrom: Screen = 'title';
-  let session: Session;
-  let best = loadBest();
-  let loopPaused = false;
+  const { save, first } = loadSave();
+  writeSave(save);
+  const audio = createAudio();
+  const wakeLock = createWakeLock();
   const accumulator = createAccumulator();
 
-  const ui = createUi(root, onUiAction);
+  let screen: Screen = 'title';
+  let device: Device = 'keyboard';
+  let mode: PlayMode = 'endless';
+  let session: Session;
+  let puzzle: Puzzle | null = null;
+  const tutorial = { index: 0, verdict: 'playing' as Verdict, wait: 0, target: null as number | null, dirty: false };
+  /** Where "Back" leaves How to play and Settings for. */
+  const from: { howto: Screen; settings: Screen } = { howto: 'title', settings: 'title' };
+  let armed = false;
+  let theme: ThemeId = 'lowTide';
+  let bannerTicks = 0;
+  let pimTicks = 0;
+  let rotateTicks = 600;
+  let overAt = 0;
+  let loopPaused = false;
+
+  const ui = createUi(root, onUiAction, (name, value) => {
+    save.settings[name] = value;
+    applySettings();
+    if (name === 'effects') audio.play('menuMove');
+  });
   const scene = await createScene(ui.board, 6, 12);
   const context = (): Context => (screen === 'playing' ? 'game' : 'menu');
 
@@ -26,7 +68,8 @@ export async function startApp(root: HTMLElement) {
   const raiseKeys = new Set<string>();
   let raisePointer: number | null = null;
   let raisePad = false;
-  const raiseHeld = () => raiseKeys.size > 0 || raisePointer !== null || raisePad;
+  const tide = () => mode === 'endless' || mode === 'sprint';
+  const raiseHeld = () => tide() && (raiseKeys.size > 0 || raisePointer !== null || raisePad);
 
   function releaseHolds() {
     raiseKeys.clear();
@@ -34,88 +77,476 @@ export async function startApp(root: HTMLElement) {
     pointer.cancel();
   }
 
-  function show(next: Screen) {
+  function setArmed(value: boolean) {
+    armed = value;
+    ui.setArmed(value);
+  }
+
+  function show(next: Screen, focus?: string) {
     screen = next;
     accumulator.reset();
     releaseHolds();
-    ui.show(next);
+    setArmed(false);
+    root.classList.toggle('veiled', next !== 'playing' && next !== 'over');
+    ui.show(next, focus);
+    wakeLock.set(next === 'playing');
+    if (next === 'paused') audio.pause();
+    else if (!document.hidden) audio.resume();
   }
 
-  function newGame() {
-    session = createSession(newSeed());
+  // Settings and progress ------------------------------------------------------
+
+  function applySettings() {
+    const s = save.settings;
+    audio.setVolumes({ music: s.music / 100, effects: s.effects / 100 });
+    audio.mute(s.muted);
+    scene.setReducedMotion(s.reducedMotion === 'system' ? null : s.reducedMotion === 'on');
+    scene.setHighContrast(s.highContrast);
+    ui.settings(s, canFullscreen());
+    writeSave(save);
+  }
+
+  function refreshMenus() {
+    const { bestEndless, bestSprint, solved } = save.progress;
+    ui.bestLine(bestEndless, bestSprint, solved.length, PUZZLES.length);
+    const open = unlockedPuzzles(PUZZLES, solved);
+    ui.puzzles(
+      PUZZLES.map((p, i) => ({
+        id: p.id,
+        name: p.name,
+        group: p.group,
+        number: i + 1,
+        open: open.has(p.id),
+        solved: solved.includes(p.id),
+      })),
+    );
+  }
+
+  // Starting games -------------------------------------------------------------
+
+  function setTheme(id: ThemeId) {
+    theme = id;
+    scene.setTheme(id);
+    audio.setTheme(id);
+  }
+
+  const hasSwell = () => tide() || (mode === 'tutorial' && TUTORIAL[tutorial.index]!.requires === 'swell');
+
+  function begin(next: PlayMode, made: Session) {
+    mode = next;
+    session = made;
+    bannerTicks = pimTicks = 0;
     scene.reset(session.state);
+    ui.setMode(mode, hasSwell());
+    ui.banner(null);
     ui.lastHand('');
     ui.clearAnnouncement();
-    updateHud();
+    audio.setDanger(false);
+    ui.setPim('idle', '');
   }
 
-  function onUiAction(name: string) {
-    if (name === 'play' || name === 'restart') {
-      newGame();
-      show('playing');
-    } else if (name === 'pause') pause();
-    else if (name === 'resume') show('playing');
-    else if (name === 'quit') {
-      newGame();
-      show('title');
-    } else if (name === 'howto') {
-      howtoFrom = screen;
-      show('howto');
-    } else if (name === 'back') back();
+  function play() {
+    updateHud();
+    show('playing');
+  }
+
+  function startRun(next: 'endless' | 'sprint') {
+    const config = createConfig(next === 'endless' ? { twistByLevel: [...TWISTS] } : { mode: 'sprint' });
+    begin(next, createSession({ seed: newSeed(), config }));
+    setTheme('lowTide');
+    play();
+  }
+
+  function startPuzzle(id: string) {
+    puzzle = PUZZLES.find((p) => p.id === id) ?? PUZZLES[0]!;
+    const config = createConfig({ mode: 'puzzle', moveLimit: puzzle.moveLimit });
+    begin(
+      'puzzle',
+      createSession({ seed: 1, config, layout: parseLayout(puzzle.layout), cursor: { col: 2, row: 0 } }),
+    );
+    setTheme(PUZZLE_THEMES[puzzle.group]);
+    ui.setPim('idle', 'Still water. Take your time.');
+    play();
+  }
+
+  function startStep(index: number) {
+    const step = TUTORIAL[index]!;
+    const state = newStepGame(step);
+    Object.assign(tutorial, { index, verdict: 'playing', wait: 0, target: swellTargetId(step, state), dirty: false });
+    begin('tutorial', createSession({ seed: 1, state, cursor: { col: 2, row: 0 } }));
+    setTheme('lowTide');
+    ui.setPim('idle', step.pim);
+    play();
+  }
+
+  function restart() {
+    if (mode === 'puzzle') startPuzzle(puzzle!.id);
+    else if (mode === 'tutorial') startStep(tutorial.index);
+    else startRun(mode);
+  }
+
+  function quit(to: 'title' | 'puzzles' = 'title') {
+    const last = mode;
+    setTheme('lowTide');
+    audio.setDanger(false);
+    audio.setIntensity(0);
+    refreshMenus();
+    ui.setPim('idle', 'Hello! Mind the tide.');
+    if (to === 'puzzles') show('puzzles', puzzle?.id);
+    else show('title', last === 'tutorial' ? 'learn' : last === 'puzzle' ? 'puzzles' : last);
+  }
+
+  function skipStep() {
+    if (tutorial.index + 1 < TUTORIAL.length) startStep(tutorial.index + 1);
+    else finishTutorial();
+  }
+
+  // Ending games ---------------------------------------------------------------
+
+  function end(results: Parameters<typeof ui.results>[0]) {
+    overAt = performance.now();
+    writeSave(save);
+    ui.results(results);
+    ui.banner(null);
+    show('over');
+  }
+
+  function finishTutorial() {
+    save.progress.tutorialDone = true;
+    end({
+      title: 'You’re ready!',
+      mood: 'amazed',
+      line: 'That’s everything. The tide is all yours.',
+      stats: [],
+      items: [
+        { action: 'endless', label: 'Play Endless' },
+        { action: 'quit', label: 'Title' },
+      ],
+      announce: 'Tutorial complete.',
+    });
+  }
+
+  function finishRun(sprintDone: boolean) {
+    const { score, level, cleared } = session.state;
+    const key = mode === 'sprint' ? 'bestSprint' : 'bestEndless';
+    const beaten = score > save.progress[key];
+    if (beaten) save.progress[key] = score;
+    const best = save.progress[key];
+    const chain = session.bestChain > 1 ? `×${session.bestChain}` : '–';
+    const title = sprintDone ? 'Time!' : 'The tide won';
+    end({
+      title,
+      mood: sprintDone ? 'amazed' : 'defeated',
+      line: beaten ? 'A new best!' : sprintDone ? 'Fine sorting.' : 'The lamp’s gone damp.',
+      stats: [
+        ['Score', score],
+        ['Best chain', chain],
+        mode === 'sprint' ? ['Tiles cleared', cleared] : ['Level', level],
+        ['Best score', best],
+      ],
+      items: [
+        { action: 'restart', label: 'Play again' },
+        { action: 'quit', label: 'Title' },
+      ],
+      announce: `${sprintDone ? 'Time is up.' : 'Game over.'} Score ${score}, best score ${best}.`,
+    });
+  }
+
+  function finishPuzzle(solved: boolean) {
+    const current = puzzle!;
+    if (solved && !save.progress.solved.includes(current.id)) save.progress.solved.push(current.id);
+    const next = solved ? nextPuzzle(PUZZLES, save.progress.solved, current.id) : null;
+    const items: MenuItem[] = solved
+      ? [
+          ...(next ? [{ action: 'next', label: 'Next' }] : []),
+          { action: 'restart', label: 'Retry' },
+          { action: 'list', label: 'Puzzle list' },
+        ]
+      : [
+          { action: 'restart', label: 'Retry' },
+          { action: 'undo', label: 'Undo last move' },
+          { action: 'list', label: 'Puzzle list' },
+        ];
+    end({
+      title: solved ? 'Solved!' : 'Out of moves',
+      mood: solved ? 'pleased' : 'worried',
+      line: solved ? 'Every last piece, washed away.' : 'Some glass is left. Try another way.',
+      stats: [
+        ['Moves', `${session.state.moves} of ${current.moveLimit}`],
+        ['Score', session.state.score],
+      ],
+      items,
+      announce: solved ? `${current.name} solved.` : 'Out of moves.',
+    });
+  }
+
+  // Actions ----------------------------------------------------------------------
+
+  function useSwell(power: SwellAction, at?: { col: number; row: number }) {
+    const { state } = session;
+    const cost = state.config[`${power}Cost`];
+    if (!hasSwell() || state.swell < cost || (mode === 'tutorial' && tutorial.verdict !== 'playing')) return;
+    session.swell(power, at);
+  }
+
+  function undo() {
+    if (mode !== 'puzzle' || !session.undo()) return;
+    scene.reset(session.state);
+    ui.setPim('idle', 'As it was.');
+    play();
+  }
+
+  function tool(name: 'undo' | 'reset' | 'hint' | 'prev' | 'skip') {
+    if (mode === 'puzzle') {
+      if (name === 'undo') undo();
+      else if (name === 'reset') startPuzzle(puzzle!.id);
+      else if (name === 'hint') {
+        ui.setPim('idle', puzzle!.hint);
+        if (screen !== 'playing') play();
+      }
+    } else if (mode === 'tutorial') {
+      if (name === 'skip') skipStep();
+      else if (name === 'prev' && tutorial.index > 0) startStep(tutorial.index - 1);
+    }
+  }
+
+  function pauseItems(): MenuItem[] {
+    const own: MenuItem[] =
+      mode === 'puzzle'
+        ? [
+            { action: 'undo', label: 'Undo', disabled: !session.canUndo },
+            { action: 'hint', label: 'Hint' },
+            { action: 'reset', label: 'Reset' },
+          ]
+        : mode === 'tutorial'
+          ? [
+              { action: 'prev', label: 'Previous step', disabled: tutorial.index === 0 },
+              { action: 'skip', label: 'Skip step' },
+            ]
+          : [{ action: 'restart', label: 'Restart' }];
+    return [
+      { action: 'resume', label: 'Resume' },
+      ...own,
+      { action: 'howto', label: 'How to play' },
+      { action: 'settings', label: 'Settings' },
+      { action: 'quit', label: 'Quit to title' },
+    ];
   }
 
   function pause() {
-    if (screen === 'playing') show('paused');
+    if (screen !== 'playing') return;
+    ui.pauseMenu(pauseItems());
+    show('paused');
+  }
+
+  function onUiAction(name: string) {
+    const settings = save.settings;
+    if (name === 'swell-break') {
+      if (screen === 'playing') setArmed(!armed);
+      return;
+    }
+    if (name === 'swell-slow' || name === 'swell-crash') {
+      setArmed(false);
+      useSwell(name === 'swell-slow' ? 'slow' : 'crash');
+      return;
+    }
+    if (name === 'dismiss-rotate') {
+      save.progress.rotateDismissed = true;
+      writeSave(save);
+      return;
+    }
+    if (screen !== 'playing') audio.play(name === 'back' ? 'menuBack' : 'menuConfirm');
+    if (name === 'endless' || name === 'sprint') startRun(name);
+    else if (name === 'learn') startStep(0);
+    else if (name === 'puzzles') {
+      refreshMenus();
+      const unsolved = PUZZLES.find((p) => !save.progress.solved.includes(p.id));
+      show('puzzles', unsolved?.id);
+    } else if (name.startsWith('puzzle-')) startPuzzle(name);
+    else if (name === 'next') startPuzzle(nextPuzzle(PUZZLES, save.progress.solved, puzzle!.id) ?? puzzle!.id);
+    else if (name === 'list') quit('puzzles');
+    else if (name === 'restart') restart();
+    else if (name === 'pause') pause();
+    else if (name === 'resume') show('playing');
+    else if (name === 'quit') quit();
+    else if (name === 'undo' || name === 'reset' || name === 'hint' || name === 'prev' || name === 'skip') tool(name);
+    else if (name === 'howto' || name === 'settings') {
+      from[name] = screen;
+      show(name);
+    } else if (name === 'back') back();
+    else if (name === 'fullscreen') toggleFullscreen();
+    else if (name === 'reset-progress') show('confirm');
+    else if (name === 'confirm-reset') {
+      save.progress = { ...defaultProgress(), rotateDismissed: save.progress.rotateDismissed };
+      writeSave(save);
+      refreshMenus();
+      show('settings', 'reset-progress');
+    } else if (name.startsWith('toggle-')) {
+      if (name === 'toggle-muted') settings.muted = !settings.muted;
+      else if (name === 'toggle-highContrast') settings.highContrast = !settings.highContrast;
+      else if (name === 'toggle-vibration') settings.vibration = !settings.vibration;
+      else if (name === 'toggle-hand') settings.hand = settings.hand === 'right' ? 'left' : 'right';
+      else {
+        const next = { system: 'on', on: 'off', off: 'system' } as const;
+        settings.reducedMotion = next[settings.reducedMotion];
+      }
+      applySettings();
+    }
   }
 
   function back() {
-    if (screen === 'howto') show(howtoFrom);
+    if (screen === 'howto') show(from.howto, 'howto');
+    else if (screen === 'settings') show(from.settings, 'settings');
+    else if (screen === 'confirm') show('settings', 'reset-progress');
+    else if (screen === 'puzzles') quit();
     else if (screen === 'paused') show('playing');
-    else if (screen === 'over') onUiAction('quit');
+    else if (screen === 'over' && performance.now() - overAt >= RESULTS_GUARD_MS) {
+      quit(mode === 'puzzle' ? 'puzzles' : 'title');
+    }
   }
 
-  function handle(action: Action) {
+  /** May the player move tiles just now? */
+  const canSlide = () =>
+    mode !== 'tutorial' || (tutorial.verdict === 'playing' && TUTORIAL[tutorial.index]!.requires !== 'swell');
+
+  function handle(action: Action, pad = false) {
     if (action.type === 'pause') {
       if (screen === 'playing') pause();
       else if (screen === 'paused') show('playing');
     } else if (screen === 'playing') {
-      if (action.type === 'cursor') session.moveCursor(action.dir);
-      else if (action.type === 'slide') session.slideSelected(action.dir);
-    } else if (action.type === 'nav') ui.navigate(action.dir);
-    else if (action.type === 'confirm') ui.confirm();
-    else if (action.type === 'back') back();
+      if (action.type === 'cursor') {
+        session.moveCursor(action.dir);
+        audio.play('cursor');
+      } else if (action.type === 'slide') {
+        if (canSlide()) session.slideSelected(action.dir);
+      } else if (action.type === 'swell') {
+        // Puzzles have no Swell, so the controller's buttons do puzzle things there.
+        if (mode === 'puzzle') {
+          if (pad && action.power !== 'crash') tool(action.power === 'break' ? 'undo' : 'hint');
+        } else useSwell(action.power);
+      } else if (action.type === 'tool') {
+        if (action.name !== 'view') tool(action.name);
+        else tool(mode === 'tutorial' ? 'skip' : 'reset');
+      }
+    } else if (action.type === 'nav') {
+      ui.navigate(action.dir);
+      audio.play('menuMove');
+    } else if (action.type === 'confirm') ui.confirm();
+    else if (action.type === 'back') {
+      audio.play('menuBack');
+      back();
+    }
   }
+
+  // Each tick --------------------------------------------------------------------
 
   function updateHud() {
-    const { score, level, chain } = session.state;
-    ui.hud({ score, level, chain, best: Math.max(best, score) });
+    const { state } = session;
+    ui.setSwell(state.swell);
+    if (mode === 'puzzle') {
+      const left = puzzle!.moveLimit - state.moves;
+      const number = PUZZLES.indexOf(puzzle!) + 1;
+      ui.coach(`Puzzle ${number} · ${puzzle!.name}`, `Clear every tile · ${left} ${left === 1 ? 'move' : 'moves'} left`);
+      ui.setCanUndo(session.canUndo);
+    } else if (mode === 'tutorial') {
+      const step = TUTORIAL[tutorial.index]!;
+      ui.coach(
+        `${tutorial.index + 1} of ${TUTORIAL.length} · ${step.title}`,
+        instructionFor(step, device),
+      );
+      ui.setCanGoBack(tutorial.index > 0);
+    } else {
+      const best = mode === 'sprint' ? save.progress.bestSprint : save.progress.bestEndless;
+      ui.hud({ score: state.score, level: state.level, chain: state.chain, best: Math.max(best, state.score) });
+      if (mode === 'sprint') ui.setTimer(state.config.timeLimit - state.tick);
+    }
   }
 
-  function afterTick(events: GameEvent[]) {
-    scene.sync(session.state, events);
+  function react(events: GameEvent[]) {
+    const buzz = (ms: number) => {
+      if (save.settings.vibration) vibrate(ms, device === 'gamepad' ? gamepads.activeIndex : null);
+    };
     for (const event of events) {
       if (event.type === 'matched') {
         const points = event.hands.reduce((sum, hand) => sum + hand.points, 0);
         const names = event.hands.map(handName).join(' + ');
         ui.lastHand(`${names} +${points}${event.chain > 1 ? ` (chain ×${event.chain})` : ''}`);
+        if (tide()) {
+          ui.setPim(event.chain > 1 || points >= 500 ? 'amazed' : 'pleased');
+          pimTicks = 150;
+        }
+        buzz(15);
+      } else if (event.type === 'broken' || event.type === 'crashed') buzz(30);
+      else if (event.type === 'dangerStarted') {
+        ui.setPim('worried');
+        pimTicks = 0;
+        buzz(40);
+      } else if (event.type === 'dangerEnded') ui.setPim('idle');
+      else if (event.type === 'gameOver') buzz(80);
+      else if (event.type === 'levelUp' && mode === 'endless') {
+        const next = themeForLevel(event.level);
+        if (next.id !== theme) {
+          setTheme(next.id);
+          ui.banner(`${next.name} · level ${event.level}`);
+          bannerTicks = BANNER_TICKS;
+        }
       }
-      if (event.type === 'gameOver') {
-        if (event.score > best) saveBest((best = event.score));
-        ui.gameOver(event.score, session.bestChain, session.state.level, best);
-        show('over');
+    }
+  }
+
+  function judge(events: GameEvent[]) {
+    const step = TUTORIAL[tutorial.index]!;
+    if (tutorial.verdict === 'playing') {
+      if (events.some((e) => e.type === 'moved' || e.type === 'broken')) tutorial.dirty = true;
+      if (passes(step, events, tutorial.target)) {
+        tutorial.verdict = 'passed';
+        tutorial.wait = TUTORIAL_PAUSE;
+        ui.setPim('pleased', 'Lovely. That’s the way!');
+        audio.play('puzzleSolved');
+      } else if (tutorial.dirty && atRest(session.state)) {
+        tutorial.dirty = false;
+        if (canStillPass(step, session.state)) return;
+        tutorial.verdict = 'retry';
+        tutorial.wait = TUTORIAL_PAUSE;
+        ui.setPim('worried', 'Not quite. Let’s set them out again.');
       }
+    } else if (atRest(session.state) && --tutorial.wait <= 0) {
+      if (tutorial.verdict === 'retry') startStep(tutorial.index);
+      else skipStep();
     }
   }
 
   function tick(): void {
     const events = session.tick(raiseHeld());
-    afterTick(events);
+    const { state } = session;
+    scene.sync(state, events);
+    audio.handleEvents(events);
+    react(events);
+    if (bannerTicks > 0 && --bannerTicks === 0) ui.banner(null);
+    if (pimTicks > 0 && --pimTicks === 0) ui.setPim(state.danger === null ? 'idle' : 'worried');
+    if (rotateTicks > 0) rotateTicks--;
+    let highest = state.board.length - 1;
+    while (highest >= 0 && !state.board[highest]) highest--;
+    audio.setIntensity(tide() ? (Math.floor(highest / state.config.columns) + 1) / state.config.rows : 0);
     updateHud();
+    for (const event of events) {
+      if (event.type === 'gameOver') finishRun(false);
+      else if (event.type === 'finished') {
+        if (mode === 'puzzle') finishPuzzle(event.reason === 'solved');
+        else finishRun(true);
+      }
+    }
+    if (mode === 'tutorial' && screen === 'playing') judge(events);
   }
 
   // Devices ------------------------------------------------------------------
 
-  const setDevice = (device: Device) => ui.setDevice(device);
+  function setDevice(next: Device) {
+    if (next === device) return;
+    device = next;
+    ui.setDevice(next);
+    if (session && mode === 'tutorial') updateHud();
+  }
 
   window.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -126,8 +557,11 @@ export async function startApp(root: HTMLElement) {
       if (!event.repeat) raiseKeys.add(event.code);
       return;
     }
-    // A key still held from the last screen must not press this screen's button.
-    if ((event.code === 'Enter' || event.code === 'Space') && event.repeat) event.preventDefault();
+    const press = event.code === 'Enter' || event.code === 'Space';
+    // A key still held from the last screen, or still being tapped to raise, must
+    // not press this screen's button.
+    const early = screen === 'over' && event.code === 'Space' && performance.now() - overAt < RESULTS_GUARD_MS;
+    if (press && (event.repeat || early)) event.preventDefault();
     const action = keyAction(event.code, event.repeat, where);
     if (!action) return;
     event.preventDefault();
@@ -140,8 +574,18 @@ export async function startApp(root: HTMLElement) {
   const pointer = listenPointer(ui.board, {
     state: () => (screen === 'playing' ? session.state : null),
     geometry: () => scene.geometry(accumulator.alpha),
+    tap: (col, row) => {
+      if (!armed) return false;
+      if (session.state.board[row * session.state.config.columns + col]) {
+        useSwell('break', { col, row });
+        setArmed(false);
+      }
+      return true;
+    },
     select: (col, row) => session.select({ col, row }),
-    slideTo: (slide) => session.slideTo(slide),
+    slideTo: (slide) => {
+      if (canSlide()) session.slideTo(slide);
+    },
   });
 
   const raiseButton = ui.raiseButton;
@@ -173,13 +617,19 @@ export async function startApp(root: HTMLElement) {
     }
     const frame = gamepads.poll(pads, now, context(), screen);
     raisePad = frame.raise;
-    if (frame.activity) setDevice('gamepad');
+    if (frame.activity) {
+      setDevice('gamepad');
+      audio.unlock();
+    }
     if (frame.lost) pause();
-    for (const action of frame.actions) handle(action);
+    for (const action of frame.actions) handle(action, true);
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) pause();
+    if (document.hidden) {
+      pause();
+      audio.pause();
+    } else if (screen !== 'paused') audio.resume();
   });
   window.addEventListener('blur', () => {
     releaseHolds();
@@ -188,6 +638,7 @@ export async function startApp(root: HTMLElement) {
 
   // Loop ---------------------------------------------------------------------
 
+  const phoneOnItsSide = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 520px)');
   let last = performance.now();
   function frame(now: number) {
     const elapsed = now - last;
@@ -196,17 +647,27 @@ export async function startApp(root: HTMLElement) {
     if (screen === 'playing' && !loopPaused) {
       for (let n = accumulator.advance(elapsed); n > 0 && screen === 'playing'; n--) tick();
     }
-    scene.resize();
     const playing = screen === 'playing';
-    // Under a finger the cursor only marks the tile being dragged.
-    const showCursor = playing && (root.dataset.device !== 'touch' || pointer.dragging);
-    scene.draw(session.state, playing && !loopPaused ? accumulator.alpha : 1, showCursor ? session.cursor : null, now);
+    ui.note('rotate', playing && !save.progress.rotateDismissed && rotateTicks > 0 && phoneOnItsSide.matches);
+    ui.note('soundhint', playing && device === 'gamepad' && audio.status() === 'locked');
+    scene.resize();
+    // Under a finger the cursor only marks the tile being dragged, or the one to break.
+    const target = mode === 'tutorial' ? TUTORIAL[tutorial.index]!.swellTarget : undefined;
+    let cursor = !playing ? null : device !== 'touch' || pointer.dragging ? session.cursor : null;
+    if (playing && device === 'touch' && target && tutorial.verdict === 'playing') cursor = target;
+    scene.draw(session.state, playing && !loopPaused ? accumulator.alpha : 1, cursor, now);
     requestAnimationFrame(frame);
   }
 
-  newGame();
+  // A board to draw behind the title.
+  session = createSession({ seed: newSeed() });
+  scene.reset(session.state);
+  applySettings();
+  setTheme('lowTide');
   setDevice(matchMedia('(pointer: coarse)').matches ? 'touch' : 'keyboard');
-  show('title');
+  refreshMenus();
+  ui.setPim('idle', first ? 'Hello! New here? Try Learn.' : 'Hello! Mind the tide.');
+  show('title', first ? 'learn' : 'endless');
   requestAnimationFrame(frame);
 
   return {
@@ -215,6 +676,9 @@ export async function startApp(root: HTMLElement) {
     getCursor: () => session.cursor,
     getScreen: () => screen,
     getGeometry: () => scene.geometry(1),
+    getSave: () => save,
+    getMode: () => mode,
+    getTutorial: () => ({ index: tutorial.index, verdict: tutorial.verdict }),
     pauseLoop: (paused: boolean) => {
       loopPaused = paused;
     },

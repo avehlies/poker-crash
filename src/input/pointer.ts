@@ -7,6 +7,8 @@ export interface PointerTarget {
   state(): GameState | null;
   geometry(): BoardGeometry;
   select(col: number, row: number): void;
+  /** A press on a cell; true if it was used up (no drag starts). */
+  tap?(col: number, row: number): boolean;
   slideTo(slide: Slide): void;
 }
 
@@ -28,6 +30,10 @@ export function listenPointer(element: HTMLElement, target: PointerTarget) {
     const { x, y } = local(event);
     const { columns, rows } = state.config;
     const cell = cellAt(target.geometry(), x, y, columns, rows);
+    if (cell && target.tap?.(cell.col, cell.row)) {
+      event.preventDefault();
+      return;
+    }
     if (cell) target.select(cell.col, cell.row);
     drag = startDrag(state, event.pointerId, cell);
     if (drag) element.setPointerCapture(event.pointerId);

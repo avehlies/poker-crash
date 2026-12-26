@@ -1,7 +1,9 @@
 import { startApp } from './app/app';
 import './ui/styles.css';
+import { registerServiceWorker } from './app/pwa';
 
 const root = document.querySelector<HTMLElement>('#app');
+registerServiceWorker();
 if (root) {
   startApp(root).then(
     (api) => {

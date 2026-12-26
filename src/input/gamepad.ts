@@ -10,7 +10,7 @@ export interface PadSnapshot {
   buttons: readonly { pressed: boolean; value: number }[];
 }
 
-export const BUTTON = { a: 0, b: 1, x: 2, rb: 5, rt: 7, start: 9, up: 12, down: 13, left: 14, right: 15 } as const;
+export const BUTTON = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, view: 8, start: 9, up: 12, down: 13, left: 14, right: 15 } as const;
 
 export const TIMING = { cursorDelay: 220, cursorInterval: 90, slideDelay: 300, slideInterval: 140 } as const;
 
@@ -126,6 +126,10 @@ export function createGamepadInput() {
         const slide = repeat(m.slide, stick ?? buttons, now, TIMING.slideDelay, TIMING.slideInterval);
         if (slide) frame.actions.push({ type: 'slide', dir: slide });
         frame.raise = down(pad, BUTTON.rt) || down(pad, BUTTON.rb);
+        if (edges[BUTTON.y]) frame.actions.push({ type: 'swell', power: 'break' });
+        if (edges[BUTTON.lb]) frame.actions.push({ type: 'swell', power: 'slow' });
+        if (edges[BUTTON.lt]) frame.actions.push({ type: 'swell', power: 'crash' });
+        if (edges[BUTTON.view]) frame.actions.push({ type: 'tool', name: 'view' });
       } else {
         if (edges[BUTTON.a]) frame.actions.push({ type: 'confirm' });
         if (edges[BUTTON.b]) frame.actions.push({ type: 'back' });

@@ -123,7 +123,7 @@ describe('loop', () => {
 
 describe('session', () => {
   it('records a replay that reproduces the game', () => {
-    const session = createSession(123);
+    const session = createSession({ seed: 123 });
     for (let i = 0; i < 900; i++) {
       if (i % 40 === 0) session.slideSelected(i % 80 === 0 ? 1 : -1);
       if (i % 90 === 0) session.moveCursor('up');
@@ -133,7 +133,7 @@ describe('session', () => {
   });
 
   it('moves the cursor with the tile it slides', () => {
-    const session = createSession(123);
+    const session = createSession({ seed: 123 });
     const id = session.state.board[2 * 6 + 2]!.id;
     session.slideSelected(1);
     session.tick(false);
@@ -142,7 +142,7 @@ describe('session', () => {
   });
 
   it('keeps the cursor on the same tile as the tide rises', () => {
-    const session = createSession(123);
+    const session = createSession({ seed: 123 });
     const id = session.state.board[2 * 6 + 2]!.id;
     while (!session.tick(true).some((e) => e.type === 'rowAdded'));
     expect(session.cursor).toEqual({ col: 2, row: 3 });
@@ -164,7 +164,7 @@ describe('motion', () => {
     motion.position(id, 0, out);
     expect(out.col).toBe(1);
 
-    const rising = createSession(1);
+    const rising = createSession({ seed: 1 });
     const moving = createMotion();
     moving.reset(rising.state);
     const tile = rising.state.board[0]!.id;

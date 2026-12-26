@@ -28,9 +28,13 @@ export function createMotion() {
 
   const topOccupied = (state: GameState) => state.board.slice(-state.config.columns).some(Boolean);
 
+  /** Ticks the whole stack takes to drop after a crash. */
+  const CRASH_TICKS = 24;
+
   function sync(state: GameState, events: readonly GameEvent[] = []) {
     const { columns, moveTicks, fallTicks } = state.config;
     const rowAdded = events.some((e) => e.type === 'rowAdded');
+    const crash = events.find((e) => e.type === 'crashed');
     tick = state.tick;
     previousRise = rowAdded ? rise - 1 : rise;
     rise = state.rise / ROW_UNITS;
@@ -54,11 +58,16 @@ export function createMotion() {
         m.fromRow++;
       }
       m.seen = tick;
-      if (m.col === col && m.row === row) return;
+      // The stack drops as one: everyone starts together and takes as long.
+      const expected = crash ? m.row - crash.rows : m.row;
+      if (m.col === col && m.row === row && !crash) return;
       const t = progress(m, tick - 1);
+      const remaining = m.start + m.duration - (tick - 1);
       m.fromCol += (m.col - m.fromCol) * t;
       m.fromRow += (m.row - m.fromRow) * t;
-      m.duration = m.col !== col ? moveTicks : fallTicks;
+      const base = crash && expected === row ? CRASH_TICKS : m.col !== col ? moveTicks : fallTicks;
+      // A tile caught mid-drop keeps the drop's pace.
+      m.duration = Math.max(base, t < 1 ? remaining : 0);
       m.col = col;
       m.row = row;
       // The command took effect on the tick just run.

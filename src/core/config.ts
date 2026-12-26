@@ -8,6 +8,15 @@ export const SUIT_COUNT = 4;
 /** Fixed-point size of one row of tide rise. */
 export const ROW_UNITS = 1 << 24;
 
+const TWISTS: readonly Twist[] = ['none', 'kelp', 'surge', 'ice'];
+
+/** The twist in force at a level. */
+export function twistAt(config: GameConfig, level: number): Twist {
+  const table = config.twistByLevel;
+  if (!table) return config.twist;
+  return table[Math.min(level, table.length) - 1] as Twist;
+}
+
 export const SCORES = {
   kind3: 100,
   kind4: 400,
@@ -45,6 +54,11 @@ export interface GameConfig {
   /** False: no rise, preview row, raising or danger. Always false in puzzles. */
   tide: boolean;
   twist: Twist;
+  /**
+   * Twist by level (index 0 = level 1; later levels keep the last entry), or
+   * null to use `twist` throughout.
+   */
+  twistByLevel: Twist[] | null;
   /** Sprint length. */
   timeLimit: number;
   /** Puzzle move allowance, or null for no limit. */
@@ -103,6 +117,7 @@ export function createConfig(overrides: Partial<Omit<GameConfig, 'rowIntervals'>
     mode: 'endless' as Mode,
     tide: overrides.mode !== 'puzzle',
     twist: 'none' as Twist,
+    twistByLevel: null as Twist[] | null,
     timeLimit: 10800,
     moveLimit: null as number | null,
     swellMax: 1000,
@@ -124,7 +139,7 @@ export function createConfig(overrides: Partial<Omit<GameConfig, 'rowIntervals'>
   };
   const mayBeZero = ['rerollLimit', 'initialRows', 'swellPerTile', 'swellChainBonus', 'kelpPerRow', 'icePerRow'];
   for (const [key, value] of Object.entries(base)) {
-    if (key === 'rowIntervals' || key === 'mode' || key === 'tide' || key === 'twist') continue;
+    if (key === 'rowIntervals' || key === 'mode' || key === 'tide' || key === 'twist' || key === 'twistByLevel') continue;
     if (key === 'moveLimit' && value === null) continue;
     const min = mayBeZero.includes(key) ? 0 : 1;
     if (!Number.isInteger(value) || (value as number) < min) {
@@ -139,7 +154,11 @@ export function createConfig(overrides: Partial<Omit<GameConfig, 'rowIntervals'>
     throw new RangeError('row ticks must be below 4096');
   }
   if (!['endless', 'sprint', 'puzzle'].includes(base.mode)) throw new RangeError('unknown mode');
-  if (!['none', 'kelp', 'surge', 'ice'].includes(base.twist)) throw new RangeError('unknown twist');
+  if (!TWISTS.includes(base.twist)) throw new RangeError('unknown twist');
+  const table = base.twistByLevel;
+  if (table !== null && (!Array.isArray(table) || table.length === 0 || table.some((t) => !TWISTS.includes(t)))) {
+    throw new RangeError('twistByLevel needs a list of known twists');
+  }
   if (typeof base.tide !== 'boolean') throw new RangeError('tide must be true or false');
   if (base.mode === 'puzzle' && base.tide) throw new RangeError('puzzles have no tide');
   if (base.kelpPerRow > 2 || base.icePerRow > 2) throw new RangeError('at most 2 coated tiles per row');

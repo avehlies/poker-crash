@@ -38,7 +38,7 @@ type Loose = Record<string, unknown>;
 function finishEffect(event: Loose): EffectName | null {
   if (event.won === false || event.success === false || event.solved === false) return null;
   const words = [event.mode, event.reason, event.kind, event.result].join(' ').toLowerCase();
-  if (/fail|lost|timeout/.test(words)) return null;
+  if (/fail|lost|timeout|stuck|tide/.test(words)) return null;
   return /puzzle|solved/.test(words) || event.solved === true ? 'puzzleSolved' : 'sprintFinish';
 }
 

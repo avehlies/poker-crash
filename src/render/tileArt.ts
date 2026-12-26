@@ -119,11 +119,11 @@ export function drawSuit(ctx: Ctx, suit: number, x: number, y: number, s: number
 }
 
 /** Our own stroked rank lettering, the same on every system. */
-function drawRank(ctx: Ctx, rank: number, size: number) {
-  const top = size * 0.165;
-  const h = size * 0.31;
+function drawRank(ctx: Ctx, rank: number, size: number, large = false) {
+  const top = size * (large ? 0.12 : 0.165);
+  const h = size * (large ? 0.39 : 0.31);
   const left = size * 0.155;
-  const w = size * 0.25;
+  const w = size * (large ? 0.3 : 0.25);
   const at = (u: number, v: number): [number, number] => [left + u * w, top + v * h];
   const line = (...points: [number, number][]) => {
     ctx.beginPath();
@@ -135,7 +135,7 @@ function drawRank(ctx: Ctx, rank: number, size: number) {
     ctx.ellipse(...at(u, 0.5), rx * w, h / 2, 0, 0, Math.PI * 2);
     ctx.stroke();
   };
-  ctx.lineWidth = size * 0.09;
+  ctx.lineWidth = size * (large ? 0.115 : 0.09);
   ctx.lineCap = ctx.lineJoin = 'round';
   if (rank === 0) {
     line([-0.1, 0.2], [0.18, 0], [0.18, 1]);
@@ -253,12 +253,38 @@ export const COATS: Readonly<Record<string, (ctx: Ctx, size: number) => void>> =
   ice: drawIceCoat,
 };
 
+/** High contrast: a flat tile, a hard rim and larger glyphs. */
+function drawPlainTile(ctx: Ctx, rank: number, suit: number, size: number) {
+  const style = RANK_STYLES[rank]!;
+  tilePath(ctx, suit, size, rank * 4 + suit);
+  ctx.fillStyle = style.fill;
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = size * 0.035;
+  ctx.stroke();
+  ctx.strokeStyle = ctx.fillStyle = style.ink;
+  drawRank(ctx, rank, size, true);
+  drawSuit(ctx, suit, size * 0.67, size * 0.69, size * 0.52);
+}
+
 /** Paints a whole sea-glass tile into a square canvas of side `size` pixels. */
-export function drawTile(canvas: HTMLCanvasElement, rank: number, suit: number, size: number, coat?: string): void {
+export function drawTile(
+  canvas: HTMLCanvasElement,
+  rank: number,
+  suit: number,
+  size: number,
+  coat?: string | null,
+  plain = false,
+): void {
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d');
   const style = RANK_STYLES[rank];
   if (!ctx || !style) return;
+  if (plain) {
+    drawPlainTile(ctx, rank, suit, size);
+    if (coat) COATS[coat]?.(ctx, size);
+    return;
+  }
   const seed = rank * 4 + suit;
   const rand = noise(seed + 101);
 

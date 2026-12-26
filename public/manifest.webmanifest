@@ -1,0 +1,16 @@
+{
+  "name": "Poker Crash",
+  "short_name": "Poker Crash",
+  "description": "Slide sea-glass tiles into poker hands before the tide reaches the top.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#07222e",
+  "theme_color": "#0c3243",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

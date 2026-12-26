@@ -4,9 +4,22 @@ Poker Crash is an original browser puzzle game: a tide of sea-glass card tiles
 rises from below, and you slide tiles sideways to form poker hands and clear
 them before the tide reaches the top.
 
-Status: an Endless game is playable on desktop and phone browsers, with mouse,
-touch, keyboard or a controller. The art is simple original sea-glass art in a sea
-palette, and there is no sound yet.
+Its name, art, characters, puzzles and music are all made for it. It plays on
+desktop and phone browsers with mouse, touch, keyboard or a controller, works
+offline after the first visit and can be installed.
+
+## Modes
+
+| Mode | What it is |
+| --- | --- |
+| Endless | Play until the tide wins. Levels 1-3 Low Tide, 4-6 Kelp Market (kelp), 7-9 Storm Drain (surges), 10 on Ice Shelf (ice) |
+| Sprint | Three minutes in Low Tide |
+| Puzzles | 30 boards in four groups (Shore, Reef, Deep, Trench) with a move limit, undo, reset and hint. Solved puzzles, the first of each group and the next three unsolved are open. Moves are taken one at a time from a resting board |
+| Learn | Eight short lessons with Pim, with skip and back. A first visit starts with the focus here |
+
+Settings hold music and effects volume, mute, reduced motion, high-contrast
+tiles, left- or right-handed buttons, vibration, fullscreen and reset progress.
+They are kept with best scores and progress in `localStorage`.
 
 ## Run
 
@@ -33,14 +46,29 @@ the state, tick stepping and a pause for the loop.
 | Move the cursor | press a tile | arrows | left stick or D-pad |
 | Slide a tile | drag it sideways | A / D | right stick, or X / B |
 | Raise the tide | hold Raise | hold Shift or Space | hold RT or RB |
+| Break a tile | Break, then the tile (Break again cancels) | Q | Y |
+| Slow | Slow | W | LB |
+| Crash | Crash | E | LT |
+| Puzzle undo / hint / reset | buttons | U or Z / H / R | Y / LB / View |
+| Tutorial skip, back | buttons | pause menu | View, pause menu |
 | Pause, resume | Pause button | Esc or P | Start |
 | Menus: choose, confirm, back | tap or click | arrows, Enter, Esc | stick or D-pad, A, B |
 
-On-screen prompts follow whichever device was used last. The game pauses when
-the tab or window loses focus, or when the controller in use is unplugged.
-Controllers with the browser's `standard` mapping are supported; others are read
-on a best-effort basis. Some browsers only reveal a controller after a button
-on it is pressed.
+In menus left and right also turn a focused slider. On-screen prompts follow
+whichever device was used last. The game pauses when the tab or window loses
+focus, or when the controller in use is unplugged. Controllers with the
+browser's `standard` mapping are supported; others are read on a best-effort
+basis. Some browsers only reveal a controller after a button on it is pressed,
+and only start sound after a key press or click.
+
+## Static hosting
+
+`npm run build` writes a self-contained site to `dist/`. Copy it to any static
+host, at the root or in a folder such as `/poker-crash/`: all paths are
+relative. Offline play and installing need HTTPS (or `localhost`). The build
+writes `sw.js`, which keeps the built files; a new version is downloaded in the
+background and takes over once every tab of the old one has been closed. Serve
+`sw.js` and `index.html` without long-lived HTTP caching.
 
 ## Layout
 
@@ -48,10 +76,13 @@ on it is pressed.
 | --- | --- |
 | `src/core/` | Pure, deterministic rules (no DOM, clock or `Math.random`) |
 | `src/input/` | Pure cursor, slide, drag, stick and controller logic, plus pointer events |
+| `src/levels/` | Level themes, puzzles and tutorial steps as data |
+| `src/audio/` | Synthesised music and effects |
 | `src/render/` | PixiJS board: tile art, layout, tweening between ticks |
 | `src/ui/` | HTML overlay: menus, HUD, styles |
-| `src/app/` | Fixed 60 Hz loop, one game session with its replay, best score, wiring |
-| `tests/core/`, `tests/input/` | Vitest unit and property tests |
+| `src/app/` | Fixed 60 Hz loop, sessions and replays, saves, unlocks, tutorial judging, offline and wake lock, wiring |
+| `tools/` | Puzzle generator and the service worker build plugin |
+| `tests/` | Vitest unit and property tests |
 | `tests/e2e/` | Playwright browser tests |
 
 Core files: `config` (all numbers), `types`, `rng`, `hands` (detection), `deal`
@@ -129,6 +160,9 @@ Broken and washed tiles score nothing and do not count toward levels.
 | `kelp` | Kelp Market | Each arriving row has a tangled tile. It cannot be moved, but falls and matches. A hand clearing directly beside, above or below frees it |
 | `surge` | Storm Drain | Every 20 seconds, after a 2 second warning, the next two rows rise at raise speed |
 | `ice` | Ice Shelf | Each arriving row has a frozen tile. It can be moved but takes no part in hands until a hand clears directly beside, above or below |
+
+`config.twistByLevel` (a list, level 1 first, the last entry kept) changes the
+twist as the level rises; Endless uses it, so replays stay exact.
 
 Coated tiles per row are set by `kelpPerRow` and `icePerRow` (0 to 2). The rows a
 game starts with are never coated.
