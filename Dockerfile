@@ -5,6 +5,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# Where finished Daily Tide runs are posted. Empty leaves posting out of the game.
+ARG VITE_SCORES_URL=""
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:stable-alpine

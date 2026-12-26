@@ -37,6 +37,14 @@ A Daily Tide link may be a day ahead, for friends further east.
 It is all on the honor system: there is no server, nothing is verified, and the
 score to beat is whatever the link says.
 
+## Posting to Discord
+
+A build given `VITE_SCORES_URL` (the address of the score service in
+`services/intake`) can post the counted, on-time run of a Daily Tide to a
+Discord channel, under a nickname from a fixed list. Nothing is sent until the
+player agrees, and Settings turns it off again. Without the variable the game
+has no trace of it.
+
 ## Run
 
 Needs Node 22.12 or newer.

@@ -10,6 +10,8 @@
 #
 # Needs the `production` environment with variables AWS_REGION, AWS_ROLE_ARN, ECR_REPOSITORY_URL, DEPLOY_BUCKET and
 # SITE_URL (`terraform output github_variables_commands` in terraform/aws prints the commands).
+# The optional variable SCORES_URL is where the game posts Daily Tide scores; without it that feature is left out.
+# It is built into the image, so a change takes effect with the next image built, not on a redeploy of one in ECR.
 # The optional environment secrets PUSHOVER_APP_TOKEN and PUSHOVER_USER_KEY send a Pushover notification with the
 # version and result of each deploy; without them that step is skipped.
 name: Deploy
@@ -79,6 +81,7 @@ jobs:
           context: .
           platforms: linux/arm64
           load: true
+          build-args: VITE_SCORES_URL=${{ vars.SCORES_URL }}
           tags: poker-crash:build
 
       - name: Push the image to ECR

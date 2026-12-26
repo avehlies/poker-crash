@@ -485,6 +485,17 @@ button.lead:active:not(:disabled), button.lead:active small { background: var(--
 .menu #challenge-play { flex-direction: row; justify-content: center; }
 /* A fifth result takes a whole row. */
 .results > .stat:last-child:nth-child(odd):nth-child(5) { grid-column: 1 / -1; }
+/* Posting to Discord. */
+.menu [data-action='discord-setting'] { grid-column: 1 / -1; }
+.menu #discord-agree { flex-direction: row; justify-content: center; }
+#discord-nick { font-size: 1.7rem; font-weight: 800; color: var(--warm); line-height: 1.2; }
+#discord-what { text-wrap: balance; }
+#discord-terms { font-size: 0.85rem; text-wrap: balance; }
+#post-status { font-size: 0.92rem; font-weight: 700; color: var(--accent); text-wrap: balance; }
+/* Empty, it takes no room but stays a live region. */
+#post-status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* A fifth button leaves the first a row to itself. */
+#over-menu:has(> :nth-child(5):last-child) > :first-child { grid-column: 1 / -1; }
 .shared { display: flex; flex-direction: column; gap: 4px; font-weight: 700; color: var(--warm); }
 .shared:empty { display: none; }
 .shared p { margin: 0; }
@@ -550,7 +561,8 @@ button.lead:active:not(:disabled), button.lead:active small { background: var(--
   .panel[data-screen='over'] > h2, .panel[data-screen='challenge'] > h2 { grid-column: 1 / -1; }
   .panel[data-screen='over'] > .results { grid-column: 2; grid-row: 2; }
   .panel[data-screen='over'] > .keeper { grid-row: 2; }
-  .panel[data-screen='over'] > .menu { grid-column: 1 / -1; grid-row: 3; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .panel[data-screen='over'] > #post-status { grid-column: 1 / -1; }
+  .panel[data-screen='over'] > .menu { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   .panel[data-screen='over'] > .menu > :first-child { grid-column: auto; }
   .panel[data-screen='over'] > .shared { grid-column: 1 / -1; }
   .panel[data-screen='over']:has(> .results:empty) > .keeper { grid-column: 1 / -1; }

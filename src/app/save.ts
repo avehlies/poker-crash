@@ -2,6 +2,8 @@
 import { RANK_COUNT, ROW_UNITS, SUIT_COUNT, type GameState } from '../core';
 import { BEST_HANDS, type BestHand } from './bestHand';
 import { dailyConfig, type DailyResult } from './daily';
+import { parseInputs, type DailyInputs } from './dailyReplay';
+import { isNicknameId } from './nickname';
 
 export const SAVE_KEY = 'pokerCrash.save';
 export const SAVE_VERSION = 1;
@@ -9,6 +11,9 @@ export const SAVE_VERSION = 1;
 const LEGACY_BEST_KEY = 'pokerCrash.best';
 
 export type MotionSetting = 'system' | 'on' | 'off';
+
+/** Whether finished Daily Tide runs are posted. 'ask' until the player has chosen. */
+export type DiscordSetting = 'ask' | 'on' | 'off';
 
 export interface Settings {
   /** 0..100 */
@@ -21,6 +26,9 @@ export interface Settings {
   /** Which hand the on-screen buttons favour. */
   hand: 'right' | 'left';
   vibration: boolean;
+  discord: DiscordSetting;
+  /** The id of the name scores are posted under. */
+  nickname: number | null;
 }
 
 export interface Progress {
@@ -49,6 +57,8 @@ export const defaultSettings = (): Settings => ({
   highContrast: false,
   hand: 'right',
   vibration: true,
+  discord: 'ask',
+  nickname: null,
 });
 
 export const defaultProgress = (): Progress => ({
@@ -101,6 +111,8 @@ export function migrate(stored: string | null, legacyBest: string | null = null)
   const s = record(data.settings);
   const p = record(data.progress);
   const d = defaultSettings();
+  const nickname = isNicknameId(s.nickname) ? s.nickname : null;
+  const discord = oneOf(s.discord, ['ask', 'on', 'off'], d.discord);
   return {
     version: SAVE_VERSION,
     settings: {
@@ -111,6 +123,9 @@ export function migrate(stored: string | null, legacyBest: string | null = null)
       highContrast: flag(s.highContrast, d.highContrast),
       hand: oneOf(s.hand, ['right', 'left'], d.hand),
       vibration: flag(s.vibration, d.vibration),
+      // Never on without a name to post under.
+      discord: discord === 'on' && nickname === null ? 'ask' : discord,
+      nickname,
     },
     progress: {
       bestEndless: score(p.bestEndless) || (stored === null ? score(Number(legacyBest)) : 0),
@@ -156,10 +171,11 @@ export function writeSave(save: Save, store: Store | null = browserStore()): voi
 
 const RUNS_KEY = 'pokerCrash.dailyRuns';
 /** Bump when GameState or the dealing rules change: older runs are dropped. */
-const RUN_VERSION = 1;
+const RUN_VERSION = 2;
 const RUNS_KEPT = 3;
 
-export interface DailyRun {
+/** A run so far: the board, and the inputs that replay it from the start. */
+export interface DailyRun extends DailyInputs {
   state: GameState;
   bestChain: number;
   bestHand: BestHand | null;
@@ -235,7 +251,11 @@ export function loadRun(day: number, store: Store | null = browserStore()): Dail
   const { state, bestChain, bestHand, late } = run;
   if (!natural(bestChain, 1) || typeof late !== 'boolean') return null;
   if (bestHand !== null && !BEST_HANDS.includes(bestHand as BestHand)) return null;
-  return { state, bestChain: bestChain as number, bestHand: bestHand as BestHand | null, late };
+  // A run paused before its first tick has no inputs, which parseInputs does not take.
+  const unplayed = run.ticks === 0 && Array.isArray(run.commands) && run.commands.length === 0;
+  const inputs = unplayed ? { ticks: 0, commands: [] } : parseInputs(run);
+  if (!inputs || inputs.ticks !== state.tick) return null;
+  return { state, ...inputs, bestChain: bestChain as number, bestHand: bestHand as BestHand | null, late };
 }
 
 export function saveRun(day: number, run: DailyRun, store: Store | null = browserStore()): void {

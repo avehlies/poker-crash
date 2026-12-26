@@ -4,6 +4,16 @@ import { defineConfig, devices } from '@playwright/test';
 // Some environments ship a browser here; elsewhere use `npx playwright install chromium`.
 const preinstalled = '/opt/pw-browsers/chromium';
 
+/** A build served for the tests, posting scores to `scoresUrl` if one is given. */
+const site = (port: number, outDir: string, scoresUrl: string) => ({
+  // Vite otherwise refuses a second preview of one project.
+  command: `npx vite build --outDir ${outDir} && npx vite preview --outDir ${outDir} --port ${port} --strictPort --bypass-lock`,
+  env: { VITE_SCORES_URL: scoresUrl },
+  url: `http://localhost:${port}`,
+  reuseExistingServer: false,
+  timeout: 120_000,
+});
+
 export default defineConfig({
   testDir: 'tests/e2e',
   workers: process.env.CI ? 1 : 2,
@@ -23,10 +33,9 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: 'npx vite build && npx vite preview --port 4173 --strictPort',
-    url: 'http://localhost:4173',
-    reuseExistingServer: false,
-    timeout: 120_000,
-  },
+  webServer: [
+    site(4173, 'dist', ''),
+    // Only discord.spec.ts uses this one. Its address is never reached: the tests answer for it.
+    site(4174, 'node_modules/.cache/discord-site', 'https://scores.example.test/daily-scores'),
+  ],
 });
