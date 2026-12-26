@@ -124,6 +124,7 @@ export const PAGE = `
        ${button('toggle-muted', '')}${button('toggle-reducedMotion', '')}
        ${button('toggle-highContrast', '')}${button('toggle-hand', '')}
        ${button('toggle-vibration', '')}${button('fullscreen', 'Fullscreen')}
+       ${button('discord-setting', '', ' hidden')}
        ${button('reset-progress', 'Reset progress')}${button('back', 'Back')}
      </div>`,
   )}
@@ -163,8 +164,21 @@ export const PAGE = `
     `<h2 id="over-title"></h2>
      ${keeper('over')}
      <dl class="results" id="results"></dl>
+     <p id="post-status" role="status" aria-live="polite"></p>
      <div class="menu" id="over-menu"></div>
      <div class="shared"></div>`,
+  )}
+  ${panel(
+    'discord',
+    'Post to Discord',
+    `<h2 id="discord-title"></h2>
+     <p id="discord-what"></p>
+     <p id="discord-nick" aria-live="polite"></p>
+     <p id="discord-terms"></p>
+     <div class="menu">
+       ${button('discord-agree', '', ' id="discord-agree" class="lead"')}
+       ${button('discord-name', 'Another name')}${button('back', 'Not now')}
+     </div>`,
   )}
   ${panel(
     'challenge',

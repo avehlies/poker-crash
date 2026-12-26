@@ -75,6 +75,8 @@ describe('daily save', () => {
   };
   const snapshot = (session: ReturnType<typeof createSession>) => ({
     state: session.state,
+    commands: session.replay.commands,
+    ticks: session.replay.ticks,
     bestChain: session.bestChain,
     bestHand: session.bestHand,
     late: false,
@@ -125,6 +127,9 @@ describe('daily save', () => {
       (r) => (r.state.config.timeLimit = 1),
       (r) => delete r.state.dealt,
       (r) => (r.bestHand = 'pair'),
+      (r) => (r.ticks = 1),
+      (r) => delete r.commands,
+      (r) => (r.commands = [{ tick: 0, commands: [{ type: 'slow' }] }]),
     ];
     for (const hurt of damage) {
       const runs = JSON.parse(stored);

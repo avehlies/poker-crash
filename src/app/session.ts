@@ -24,10 +24,13 @@ export interface SessionOptions {
   cursor?: Position;
   /**
    * The starting board is already made (tutorial steps, resumed runs). The
-   * replay then does not reproduce the game.
+   * replay then reproduces the game only if the inputs that made the board are
+   * given too, as `commands` and `ticks`.
    */
   state?: GameState;
   /** Carried over by a resumed run. */
+  commands?: Replay['commands'];
+  ticks?: number;
   bestChain?: number;
   bestHand?: BestHand | null;
 }
@@ -54,8 +57,8 @@ export function createSession(options: SessionOptions) {
     seed,
     config: structuredClone(state.config),
     ...(layout ? { layout } : {}),
-    commands: [],
-    ticks: 0,
+    commands: structuredClone(options.commands ?? []),
+    ticks: options.ticks ?? 0,
   };
   let cursor: Position = start ?? { col: 2, row: 2 };
   let slide: Slide | null = null;

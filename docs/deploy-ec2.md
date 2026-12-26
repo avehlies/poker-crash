@@ -15,12 +15,16 @@ player ──► Cloudflare (DNS, TLS, proxy; free)
               ▼
    EC2 t4g.small, us-east-2 · k3s
    Traefik ingress ──► web ×2 (nginx serving the game)
+
+player ──► API Gateway ──► intake Lambda ──► SNS ──► SQS ──► Discord Lambda ──► Discord
+           (a finished Daily Tide, if the player agreed to post it)
 ```
 
 | Path | What |
 | --- | --- |
 | `terraform/bootstrap/` | One-time setup: the S3 bucket for Terraform state, and a $15/month budget alert. Uses local state |
-| `terraform/aws/` | EC2 and Elastic IP, security group, IAM (server role, GitHub OIDC provider and deploy role), ECR, the release bucket, the origin certificate, and Cloudflare DNS and TLS |
+| `terraform/aws/` | EC2 and Elastic IP, security group, IAM (server role, GitHub OIDC provider and deploy role), ECR, the release bucket, the origin certificate, Cloudflare DNS and TLS, and the Discord score service |
+| `services/intake/` | The intake Lambda: replays a finished Daily Tide to work out its score |
 | `deploy/k3s/base/` | Kubernetes manifests (kustomize) |
 | `deploy/k3s/host/poker-crash-deploy.sh` | Runs on the server: syncs the certificate and ECR login, applies a release, waits for the rollout |
 | `.github/workflows/deploy.yml` | On a published release: runs CI, builds the arm64 image, pushes it to ECR, deploys through SSM Run Command |
@@ -29,8 +33,8 @@ HTTPS matters: browsers allow offline play and installing only over HTTPS, and
 may hide controllers from pages without it.
 
 Two things are simpler than in bringo. You apply the Terraform yourself, as no
-workflow plans or applies it. And there is no Valkey, Grafana, Discord feed or
-uptime alarm, because the game is a static site.
+workflow plans or applies it. And there is no Valkey, Grafana or uptime alarm,
+because the game is a static site. Discord only gets [Daily Tide scores](#discord-scores).
 
 ## Monthly cost (us-east-2)
 
@@ -40,6 +44,7 @@ uptime alarm, because the game is a static site.
 | Elastic IP | $3.65 |
 | 12 GB gp3 disk | $0.96 |
 | ECR, S3, Parameter Store, Budgets | a few cents |
+| Discord scores: API Gateway, Lambda, SNS, SQS, DynamoDB | under $1 at normal traffic |
 | Cloudflare | $0 |
 | **Total** | **about $9-10** |
 
@@ -191,7 +196,35 @@ gh secret set PUSHOVER_APP_TOKEN --repo avehlies/poker-crash --env production
 gh secret set PUSHOVER_USER_KEY --repo avehlies/poker-crash --env production
 ```
 
-### 6. First deploy
+### 6. Discord webhook
+
+The game can post Daily Tide scores to a Discord channel. To set that up:
+
+1. In Discord, open the channel's **Edit Channel → Integrations → Webhooks**,
+   create a webhook and copy its URL. Anyone with that URL can post to the channel,
+   so don't put it in the repository or in a GitHub variable.
+2. Store it in AWS:
+
+   ```sh
+   aws ssm put-parameter --region us-east-2 --overwrite --type SecureString \
+     --name /poker-crash/discord/daily-scores-webhook --value '<webhook URL>'
+   ```
+
+3. Send a test message, from `terraform/aws`:
+
+   ```sh
+   aws sns publish --region us-east-2 --topic-arn "$(terraform output -raw daily_scores_topic_arn)" \
+     --message '{"event_type":"daily.finished","day":1,"name":"Salty Otter","score":4200,"time_up":true,"seconds":180}'
+   ```
+
+To leave the feature out instead, delete the variable that step 5 set. The game
+then has no trace of it:
+
+```sh
+gh variable delete SCORES_URL --repo avehlies/poker-crash --env production
+```
+
+### 7. First deploy
 
 ```sh
 gh release create v1.0.0 --repo avehlies/poker-crash --target main --generate-notes
@@ -223,6 +256,43 @@ an older one is rebuilt.
 ```sh
 gh workflow run deploy.yml --repo avehlies/poker-crash --ref v1.0.0
 ```
+
+## Discord scores
+
+After a player's first finished run of the day's tide, the results offer **Post to
+Discord**. Nothing is sent until they agree. From then on their daily score posts by
+itself, under a nickname from the game such as "Salty Otter", until they turn it off
+in Settings. Practice runs and tides played late are never posted.
+
+The browser sends the player's moves, not a score. The intake Lambda replays them on
+that day's tiles and works out the score itself. It also limits what it accepts:
+
+- 5 requests a second in total, and 20 a day from one address
+- 300 posts a day
+- each run once, and only while its day is today somewhere on earth
+
+This does not stop a program that plays the game, someone replaying a day in private
+windows until a run goes well, or someone using many addresses to fill the 300 posts.
+To count requests, it keeps a scrambled form of the caller's IP address, which
+DynamoDB deletes a few days later.
+
+**When the game's rules or tile dealing change,** run `npm run build:intake` and
+`terraform apply` along with the release. Until both are done, real scores are refused.
+
+**Changing `SCORES_URL`** takes effect with the next release of a new commit, as the
+address is built into the game.
+
+**Hosting somewhere else:** only `https://pokercrash.com` may post scores. A copy
+built without `VITE_SCORES_URL`, as the Compose files do, doesn't offer it.
+
+**Too much traffic:** the limits keep a nonstop flood to roughly $25 a month (an
+estimate), and the budget alert would email you. To shut the intake at once:
+
+```sh
+aws lambda put-function-concurrency --region us-east-2 --function-name poker-crash-score-intake --reserved-concurrent-executions 0
+```
+
+`aws lambda delete-function-concurrency` with the same region and name opens it again.
 
 ## Day to day
 
@@ -273,6 +343,18 @@ starting, or a Spot server may be stopped. Check its state in the EC2 console.
 **Cloudflare shows error 526.** The server is up but has no valid certificate,
 which is normal before the first deploy. Afterwards, run
 `poker-crash-deploy secrets` on the server as root.
+
+**Scores don't reach Discord.** If the game says "Posted" but nothing appears, the
+webhook is probably missing or wrong. Read the log, then store the URL again as in
+[step 6](#6-discord-webhook). A new URL can take a while to be noticed, as the Lambda
+remembers the old one until it restarts.
+
+```sh
+aws logs tail /aws/lambda/poker-crash-daily-scores --region us-east-2 --since 1h
+```
+
+If the game says the score couldn't be checked, the intake is older or newer than
+the game. Build and apply it again.
 
 **The site shows 404 or 503.** Nothing is deployed, or the pods are not ready.
 Look at the pods as shown above. If k3s itself is missing, read
