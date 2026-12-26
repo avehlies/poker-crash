@@ -6,7 +6,7 @@ const preinstalled = '/opt/pw-browsers/chromium';
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  workers: 2,
+  workers: process.env.CI ? 1 : 2,
   timeout: 60_000,
   use: { baseURL: 'http://localhost:4173', trace: 'off' },
   projects: [

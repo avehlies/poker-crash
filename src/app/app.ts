@@ -32,6 +32,11 @@ const TUTORIAL_PAUSE = 100;
 const BANNER_TICKS = 180;
 /** A Back press this soon after a game ends is not meant for the results. */
 const RESULTS_GUARD_MS = 600;
+/** Behind a menu only the slow backdrop moves, so draw less often and save power. */
+const MENU_DRAW_MS = 80;
+/** With `?debug`, `&draw=250` spaces out all drawing, for machines with no GPU. */
+const debugParams = new URLSearchParams(location.search);
+const DEBUG_DRAW_MS = debugParams.has('debug') ? Number(debugParams.get('draw')) || 0 : 0;
 
 export async function startApp(root: HTMLElement) {
   const { save, first } = loadSave();
@@ -640,6 +645,8 @@ export async function startApp(root: HTMLElement) {
 
   const phoneOnItsSide = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 520px)');
   let last = performance.now();
+  let drawnAt = -Infinity;
+  let drawnScreen: Screen | null = null;
   function frame(now: number) {
     const elapsed = now - last;
     last = now;
@@ -650,13 +657,18 @@ export async function startApp(root: HTMLElement) {
     const playing = screen === 'playing';
     ui.note('rotate', playing && !save.progress.rotateDismissed && rotateTicks > 0 && phoneOnItsSide.matches);
     ui.note('soundhint', playing && device === 'gamepad' && audio.status() === 'locked');
-    scene.resize();
+    requestAnimationFrame(frame);
+    // A new screen or size is drawn at once.
+    const resized = scene.resize();
+    const wait = Math.max(playing ? 0 : MENU_DRAW_MS, DEBUG_DRAW_MS);
+    if (!resized && screen === drawnScreen && now - drawnAt < wait) return;
+    drawnAt = now;
+    drawnScreen = screen;
     // Under a finger the cursor only marks the tile being dragged, or the one to break.
     const target = mode === 'tutorial' ? TUTORIAL[tutorial.index]!.swellTarget : undefined;
     let cursor = !playing ? null : device !== 'touch' || pointer.dragging ? session.cursor : null;
     if (playing && device === 'touch' && target && tutorial.verdict === 'playing') cursor = target;
     scene.draw(session.state, playing && !loopPaused ? accumulator.alpha : 1, cursor, now);
-    requestAnimationFrame(frame);
   }
 
   // A board to draw behind the title.

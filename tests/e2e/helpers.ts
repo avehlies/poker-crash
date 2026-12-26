@@ -7,7 +7,8 @@ declare global {
   }
 }
 
-export const URL = './?seed=123&debug';
+/** Drawing is spaced out because test machines draw WebGL without a GPU. */
+export const URL = './?seed=123&debug&draw=250';
 
 /** Collects console errors and page errors; assert it is empty at the end. */
 export function watchErrors(page: Page): string[] {

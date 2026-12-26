@@ -286,8 +286,8 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     }
   }
 
-  /** Fits the canvas to the window and the board to the host; cheap to call every frame. */
-  function resize() {
+  /** Fits the canvas to the window and the board to the host; cheap to call every frame. True if anything changed. */
+  function resize(): boolean {
     const box = host.getBoundingClientRect();
     const width = Math.max(1, Math.round(box.width));
     const height = Math.max(1, Math.round(box.height));
@@ -297,7 +297,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     const screenChanged = rescaled || fullWidth !== screenWidth || fullHeight !== screenHeight;
     const moved = box.left !== hostX || box.top !== hostY;
     const sized = width !== cssWidth || height !== cssHeight;
-    if (!screenChanged && !moved && !sized) return;
+    if (!screenChanged && !moved && !sized) return false;
     cssWidth = width;
     cssHeight = height;
     screenWidth = fullWidth;
@@ -322,6 +322,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       effects.clear();
     }
     if (redraw) drawStatic();
+    return true;
   }
   resize();
 
