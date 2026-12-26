@@ -7,8 +7,8 @@ declare global {
   }
 }
 
-/** Drawing is spaced out because test machines draw WebGL without a GPU. */
-export const URL = './?seed=123&debug&draw=250';
+/** Test machines have no GPU, so each screen is drawn when it opens and then once a minute. */
+export const URL = './?seed=123&debug&draw=60000';
 
 /** Collects console errors and page errors; assert it is empty at the end. */
 export function watchErrors(page: Page): string[] {

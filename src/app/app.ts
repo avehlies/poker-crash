@@ -34,7 +34,7 @@ const BANNER_TICKS = 180;
 const RESULTS_GUARD_MS = 600;
 /** Behind a menu only the slow backdrop moves, so draw less often and save power. */
 const MENU_DRAW_MS = 80;
-/** With `?debug`, `&draw=250` spaces out all drawing, for machines with no GPU. */
+/** With `?debug`, `&draw=60000` spaces out all drawing, for machines with no GPU. */
 const debugParams = new URLSearchParams(location.search);
 const DEBUG_DRAW_MS = debugParams.has('debug') ? Number(debugParams.get('draw')) || 0 : 0;
 
