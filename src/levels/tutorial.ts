@@ -109,8 +109,8 @@ export const TUTORIAL: readonly TutorialStep[] = [
     title: 'The Swell',
     layout: ['.. .. Qd .. .. ..', '.. .. Th .. .. ..', '.. .. Qh .. .. ..', '.. .. Qs .. .. ..'],
     instruction: {
-      touch: 'Use {swell} on the 10 to break it.',
-      mouse: 'Use {swell} on the 10 to break it.',
+      touch: 'Tap {swell}, then tap the 10.',
+      mouse: 'Click {swell}, then click the 10.',
       keyboard: 'Move the cursor to the 10 and press {swell} to break it.',
       gamepad: 'Move the cursor to the 10 and press {swell} to break it.',
     },

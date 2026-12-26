@@ -92,25 +92,26 @@ html, body {
 
 .controls {
   grid-area: controls;
-  display: grid;
-  grid-template-columns: minmax(0, 220px) minmax(0, 112px);
+  display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 4px 8px;
-}
-.controls .hint, .swell-meter { grid-column: 1 / -1; }
-.controls button { min-width: 0; }
-.swell-meter, .power { display: none; }
-
-#app[data-swell] .controls {
-  grid-template-columns: repeat(3, minmax(44px, 1fr)) minmax(64px, 1.35fr) minmax(54px, 1fr);
-  gap: 4px 5px;
+  gap: 4px 6px;
   width: 100%;
   max-width: 520px;
   justify-self: center;
 }
-#app[data-swell] .controls button { padding: 3px 2px; min-height: 48px; }
+.controls .hint, .swell-meter { flex: 0 0 100%; }
+.controls button { flex: 1 1 0; min-width: 44px; max-width: 150px; }
+#app .controls #raise { flex-grow: 1.6; max-width: 220px; }
+.swell-meter, .power { display: none; }
 #app[data-swell] .swell-meter { display: block; }
 #app[data-swell] .power { display: flex; }
+#app[data-swell] .controls button { padding: 3px 2px; min-height: 48px; }
+
+/* Only the buttons the mode can use. */
+.for-puzzle, .for-tutorial { display: none; }
+#app[data-mode='puzzle'] .for-puzzle, #app[data-mode='tutorial'] .for-tutorial { display: block; }
+#app[data-mode='puzzle'] #raise, #app[data-mode='tutorial'] #raise { display: none; }
 
 .swell-meter {
   position: relative;
@@ -284,16 +285,20 @@ td:last-child { text-align: right; white-space: nowrap; }
   .hud dl { order: 2; flex-direction: column; gap: 8px; padding: 10px; }
   .stat dd { font-size: 1.7rem; }
 
-  .controls { align-self: center; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  #raise { min-height: 72px; }
+  .controls { align-self: center; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  #app .controls button { max-width: none; }
+  #app .controls #raise { min-height: 72px; max-width: none; }
   .controls .hint { font-size: 0.8rem; padding: 6px 10px; }
 
   #app[data-swell] .controls { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 6px; }
   #app[data-swell] .controls button { min-height: 66px; }
-  #app[data-swell] .controls #raise, #app[data-swell] .controls #pause { grid-column: 1 / -1; min-height: 46px; }
+  #app[data-swell] .controls .hint, #app[data-swell] .swell-meter { grid-column: 1 / -1; }
+  #app[data-swell][data-mode='endless'] .controls #raise, #app[data-swell][data-mode='sprint'] .controls #raise,
+  #app[data-swell] .controls #pause { grid-column: 1 / -1; min-height: 46px; }
   .power small { display: block; }
   .swell-meter { height: 20px; }
   .swell-meter b { line-height: 17px; }
+  #app[data-hand='left'] { grid-template-areas: 'controls board hud'; }
 }
 
 /* Landscape phones. */
@@ -302,8 +307,9 @@ td:last-child { text-align: right; white-space: nowrap; }
   .hud { gap: 4px; }
   .hud dl { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; padding: 6px; }
   .stat dd { font-size: 1.25rem; }
-  .controls { gap: 8px; }
-  #raise { min-height: 52px; }
+  .controls { gap: 6px; }
+  #app .controls button { min-height: 44px; }
+  #app .controls #raise { min-height: 52px; }
   #app[data-swell] .controls { gap: 6px; }
   #app[data-swell] .controls button { min-height: 52px; }
   #app[data-swell] .controls #raise, #app[data-swell] .controls #pause { min-height: 46px; }
@@ -313,12 +319,153 @@ td:last-child { text-align: right; white-space: nowrap; }
   .keeper .pim-slot { width: 46px; height: 56px; }
 }
 
-/* The menus have their own Pim. */
-#app[data-screen='title'] .status, #app[data-screen='over'] .status { visibility: hidden; }
+/* Behind a menu there is only scenery: the menus have their own Pim and buttons. */
+#app:not([data-screen='playing']):not([data-screen='paused']) .hud,
+#app:not([data-screen='playing']) .controls,
+#app:not([data-screen='playing']) #pim-hud,
+#app:not([data-screen='playing']) #coach,
+#app:not([data-screen='playing']) #banner,
+#app:not([data-screen='playing']) .note { visibility: hidden; }
 
-/* A menu hint sits under the panel; the in-game one is in the controls. */
-#app:not([data-screen='playing']) .controls .hint { visibility: hidden; }
+#app[data-hand='left'] .controls { flex-direction: row-reverse; }
+
+/* HUD per mode. */
+#coach { display: none; }
+#app[data-mode='sprint'] .hud .level { display: none; }
+#app[data-mode='puzzle'] .hud > :not(#coach), #app[data-mode='tutorial'] .hud > :not(#coach) { display: none; }
+#app[data-mode='puzzle'] #coach, #app[data-mode='tutorial'] #coach { display: flex; }
+#app[data-mode='puzzle'] .hud, #app[data-mode='tutorial'] .hud { display: flex; flex-direction: column; justify-content: center; }
+#coach {
+  flex-direction: column;
+  gap: 3px;
+  min-height: 0;
+  padding: 6px 10px;
+  text-align: center;
+  background: var(--card);
+  border: 1.5px solid rgba(142, 232, 208, 0.35);
+  border-radius: 14px 12px 15px 11px;
+}
+#coach h2 { margin: 0; font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+#coach p { margin: 0; font-size: 0.86rem; font-weight: 600; line-height: 1.25; }
+.coach-pim { display: flex; align-items: center; gap: 8px; min-height: 46px; text-align: left; }
+.coach-pim .pim-slot { width: 36px; height: 44px; flex-shrink: 0; }
+#app .coach-pim .pim-line { flex: 1; padding: 4px 9px; color: #0b2b38; background: var(--foam); border-radius: 11px; font-size: 0.8rem; }
+.coach-pim .pim-line:empty { display: none; }
+
+#banner {
+  position: absolute;
+  z-index: 1;
+  /* Over the preview row, so it never hides a tile that can be moved. */
+  bottom: 1.5%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 5px 16px;
+  white-space: nowrap;
+  font-weight: 800;
+  font-size: 1.05rem;
+  pointer-events: none;
+  background: var(--card);
+  border: 2px solid var(--warm);
+  border-radius: 16px 12px 17px 11px;
+}
+
+.note {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: max(6px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  margin: 0;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: var(--panel);
+  border: 1.5px solid var(--warm);
+  border-radius: 12px;
+}
+.note button { min-height: 44px; }
+#soundhint { pointer-events: none; }
+#app[data-armed] .board { cursor: crosshair; outline: 3px dashed var(--warm); outline-offset: -3px; border-radius: 12px; }
+
+/* Menus: two columns of buttons. */
+.menu { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.menu button { padding: 8px 6px; }
+.menu:has(> :nth-child(4):last-child), #over-menu { grid-template-columns: 1fr; }
+.setting { display: grid; grid-template-columns: 5em 1fr; align-items: center; gap: 8px; font-weight: 700; text-align: left; }
+input[type='range'] { width: 100%; min-height: 44px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
+input:focus { outline: 4px solid var(--warm); outline-offset: 2px; border-radius: 8px; }
+
+#puzzle-grid { display: flex; flex-direction: column; gap: 6px; }
+#puzzle-grid h3 { margin: 4px 0 0; font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
+.puzzle-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 8px; }
+.puzzle-row button { position: relative; min-height: 44px; padding: 4px; }
+.puzzle-row button.solved { background: #2f7d63; border-color: var(--accent); }
+.puzzle-row button.solved::after { content: '✓'; position: absolute; top: 0; right: 4px; font-size: 0.75rem; }
+
+.controls-table { font-size: 0.7rem; }
+.controls-table td:last-child { text-align: left; white-space: normal; }
+
+/* Portrait phones: room for the two tables. */
+@media (max-width: 420px) {
+  .panel[data-screen='howto'] { padding: 14px 10px; }
+}
+
+/* Big screens: a coach that can be read from a chair. */
+@media (min-aspect-ratio: 1/1) and (min-width: 1000px) and (min-height: 600px) {
+  #coach { gap: 8px; padding: 14px; }
+  #coach h2 { font-size: 0.9rem; }
+  #coach p { font-size: 1.05rem; }
+  .coach-pim { flex-direction: column; text-align: center; }
+  .coach-pim .pim-slot { width: 90px; height: 110px; }
+  #app .coach-pim .pim-line { flex: none; font-size: 0.95rem; }
+}
+
+/* Short, wide screens: the title sits in two halves so nothing needs scrolling. */
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) {
+  #app { gap: 8px; padding-top: max(2px, env(safe-area-inset-top)); padding-bottom: max(2px, env(safe-area-inset-bottom)); }
+  .panel[data-screen='title'] {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    width: min(100%, 720px);
+    column-gap: 16px;
+    align-content: center;
+  }
+  .panel[data-screen='title'] > h1, .panel[data-screen='title'] > .keeper, .panel[data-screen='title'] > .tagline { grid-column: 1; }
+  .panel[data-screen='title'] > .menu { grid-column: 2; grid-row: 1 / span 3; align-content: center; }
+  .panel[data-screen='title'] > .best-line { grid-column: 1 / -1; }
+  .panel[data-screen='title'] .tagline { font-size: 0.8rem; }
+  .panel[data-screen='settings'], .panel[data-screen='puzzles'] { width: min(100%, 720px); }
+  #puzzle-grid { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 8px; }
+  #puzzle-grid h3 { margin: 0; text-align: right; }
+  .puzzle-row { grid-template-columns: repeat(9, minmax(44px, 1fr)); gap: 4px; }
+  .overlay .hint { display: none; }
+  #coach { padding: 4px 8px; }
+  #coach p { font-size: 0.76rem; }
+  #banner { padding: 1px 10px; font-size: 0.8rem; }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .swell-fill { transition: width 0.15s linear; }
+}
+#app[data-still] * { transition: none !important; }
+
+/* Short portrait phones: keep the coach small. */
+@media (max-aspect-ratio: 1/1) and (max-height: 750px) {
+  #coach { gap: 1px; padding: 3px 8px; }
+  #coach p { font-size: 0.74rem; }
+  .coach-pim { min-height: 34px; }
+  .coach-pim .pim-slot { width: 28px; height: 34px; }
+}
+
+/* Notes sit clear of the board where they can. */
+#soundhint { top: max(6px, env(safe-area-inset-top)); bottom: auto; }
+@media (min-aspect-ratio: 1/1) {
+  #rotate { left: max(6px, env(safe-area-inset-left)); transform: none; max-width: 200px; }
+  #app[data-hand='left'] #rotate { left: auto; right: max(6px, env(safe-area-inset-right)); }
 }

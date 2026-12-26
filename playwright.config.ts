@@ -6,15 +6,20 @@ const preinstalled = '/opt/pw-browsers/chromium';
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  workers: 1,
+  workers: process.env.CI ? 1 : 2,
   timeout: 60_000,
+  reporter: 'list',
   use: { baseURL: 'http://localhost:4173', trace: 'off' },
   projects: [
     {
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
-        launchOptions: existsSync(preinstalled) ? { executablePath: preinstalled } : {},
+        launchOptions: {
+          // Software WebGL, which Chromium no longer turns on by itself.
+          args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+          ...(existsSync(preinstalled) ? { executablePath: preinstalled } : {}),
+        },
       },
     },
   ],

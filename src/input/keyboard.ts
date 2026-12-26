@@ -7,6 +7,9 @@ const ARROWS: Record<string, Direction> = {
   ArrowRight: 'right',
 };
 
+const POWERS: Record<string, 'break' | 'slow' | 'crash'> = { KeyQ: 'break', KeyW: 'slow', KeyE: 'crash' };
+const TOOLS: Record<string, 'undo' | 'reset' | 'hint'> = { KeyU: 'undo', KeyZ: 'undo', KeyR: 'reset', KeyH: 'hint' };
+
 export const isRaiseKey = (code: string) => code === 'ShiftLeft' || code === 'ShiftRight' || code === 'Space';
 
 /**
@@ -20,6 +23,12 @@ export function keyAction(code: string, repeated: boolean, context: Context): Ac
     return { type: 'slide', dir: code === 'KeyA' ? -1 : 1 };
   }
   if (repeated) return null;
+  if (context === 'game') {
+    const power = POWERS[code];
+    if (power) return { type: 'swell', power };
+    const name = TOOLS[code];
+    if (name) return { type: 'tool', name };
+  }
   if (code === 'KeyP') return { type: 'pause' };
   if (code === 'Escape') return { type: context === 'game' ? 'pause' : 'back' };
   return null;

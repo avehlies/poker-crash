@@ -29,18 +29,15 @@ interface Label {
 
 const DISSOLVE_TICKS = 16;
 const CRASH_MS = 700;
-const SLOW_MS = 5000;
 const SHAKE_MS = 260;
 
-export type EffectName = 'clear' | 'crash' | 'break' | 'slow' | 'thaw' | 'untangle';
+export type EffectName = 'clear' | 'crash' | 'break' | 'thaw' | 'untangle';
 
 export interface EffectOptions {
   /** Board cells the effect starts from. */
   cells?: readonly Position[];
   /** 1 (small hand) to 3 (biggest hands), for 'clear'. */
   strength?: number;
-  /** How long 'slow' lasts, in milliseconds; 0 ends it. */
-  ms?: number;
 }
 
 /** Fields of events the core may add; all optional. */
@@ -167,11 +164,11 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
 
   const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reducedChoice: boolean | null = null;
+  let plainTiles = false;
   let reduced = motionQuery.matches;
   motionQuery.addEventListener('change', () => (reduced = reducedChoice ?? motionQuery.matches));
 
   // Effect timers, in milliseconds left.
-  let slowLeft = 0;
   let slowFade = 0;
   let crashLeft = 0;
   let shakeLeft = 0;
@@ -203,7 +200,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     let texture = textures.get(key);
     if (!texture) {
       const canvas = document.createElement('canvas');
-      drawTile(canvas, rank, suit, Math.ceil(layout.cell * resolution), coat);
+      drawTile(canvas, rank, suit, Math.ceil(layout.cell * resolution), coat, plainTiles);
       textures.set(key, (texture = Texture.from(canvas)));
     }
     return texture;
@@ -289,8 +286,8 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     }
   }
 
-  /** Fits the canvas to the window and the board to the host; cheap to call every frame. */
-  function resize() {
+  /** Fits the canvas to the window and the board to the host; cheap to call every frame. True if anything changed. */
+  function resize(): boolean {
     const box = host.getBoundingClientRect();
     const width = Math.max(1, Math.round(box.width));
     const height = Math.max(1, Math.round(box.height));
@@ -300,7 +297,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     const screenChanged = rescaled || fullWidth !== screenWidth || fullHeight !== screenHeight;
     const moved = box.left !== hostX || box.top !== hostY;
     const sized = width !== cssWidth || height !== cssHeight;
-    if (!screenChanged && !moved && !sized) return;
+    if (!screenChanged && !moved && !sized) return false;
     cssWidth = width;
     cssHeight = height;
     screenWidth = fullWidth;
@@ -325,6 +322,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       effects.clear();
     }
     if (redraw) drawStatic();
+    return true;
   }
   resize();
 
@@ -390,8 +388,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     } else if (name === 'break') {
       burst(cells, 'chip', 0xffffff, 6);
       if (cells.length === 0) flashLeft = 220;
-    } else if (name === 'slow') slowLeft = options.ms ?? SLOW_MS;
-    else if (name === 'thaw') burst(cells, 'chip', 0xcfeeff, 5);
+    } else if (name === 'thaw') burst(cells, 'chip', 0xcfeeff, 5);
     else if (name === 'untangle') burst(cells, 'leaf', 0xffffff, 4);
   }
 
@@ -494,9 +491,18 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       buildScenery();
     },
 
-    /** Overrides the system's reduced-motion preference. */
-    setReducedMotion(value: boolean) {
-      reducedChoice = reduced = value;
+    /** Overrides the system's reduced-motion preference; null follows it again. */
+    setReducedMotion(value: boolean | null) {
+      reducedChoice = value;
+      reduced = value ?? motionQuery.matches;
+    },
+
+    /** Flat tiles with larger glyphs. */
+    setHighContrast(value: boolean) {
+      if (value === plainTiles) return;
+      plainTiles = value;
+      // Sprites are retargeted on the next draw.
+      buildTextures();
     },
 
     reset(state: GameState) {
@@ -504,7 +510,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       clearLabels();
       effects.clear();
       strengths.clear();
-      slowLeft = slowFade = crashLeft = shakeLeft = flashLeft = 0;
+      slowFade = crashLeft = shakeLeft = flashLeft = 0;
       remember(state);
     },
 
@@ -529,11 +535,11 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       const centreY = (row: number) => waterline - (row + offset + 0.5) * cell;
       const elapsed = lastTime === null ? 0 : Math.max(0, Math.min(50, time - lastTime));
       lastTime = time;
-      slowLeft = Math.max(0, slowLeft - elapsed);
       crashLeft = Math.max(0, crashLeft - elapsed);
       shakeLeft = Math.max(0, shakeLeft - elapsed);
       flashLeft = Math.max(0, flashLeft - elapsed);
-      slowFade += ((slowLeft > 0 ? 1 : 0) - slowFade) * Math.min(1, elapsed / 200);
+      // From the game state, so a pause holds the slow tide.
+      slowFade += ((state.slow > 0 ? 1 : 0) - slowFade) * Math.min(1, elapsed / 200);
       let used = 0;
 
       for (let i = 0; i < state.board.length; i++) {
@@ -560,6 +566,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
         sprite.alpha = opacity;
         sprite.visible = true;
       }
+      // Without a tide there is no preview row.
       for (let col = 0; col < state.nextRow.length; col++) {
         const card = state.nextRow[col];
         const sprites = pool[used++];
@@ -614,8 +621,8 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       if (flashLeft > 0) backdrop.tint = mix(0xffffff, 0x8ef0dc, flashLeft / 220);
 
       // The board stays out of sight for the whole pause, so it is not a planning tool.
-      masked.visible = !veilRoot?.classList.contains('veiled');
-      labelLayer.visible = meter.visible = masked.visible;
+      // Menus show scenery only.
+      world.visible = !veilRoot?.classList.contains('veiled');
 
       const shake = shakeLeft > 0 && !reduced ? 3 * (shakeLeft / SHAKE_MS) : 0;
       world.position.set(hostX + Math.sin(time / 17) * shake, hostY + Math.cos(time / 23) * shake * 0.6);

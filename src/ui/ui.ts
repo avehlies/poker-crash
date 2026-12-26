@@ -1,30 +1,43 @@
+import type { Settings } from '../app/save';
+import type { Device, Direction } from '../input/types';
 import { RANK_NAMES, SUIT_NAMES } from '../render/palette';
 import { drawTile } from '../render/tileArt';
-import type { Context, Device, Direction } from '../input/types';
-import { nextFocus } from './menuNav';
+import { hintText, type PlayMode } from './hints';
+import { gridFocus } from './menuNav';
 import { PIM_LINES, pimSvg, type PimMood } from './pim';
 import { PAGE, SWELL_COSTS } from './templates';
 
-export type Screen = 'title' | 'howto' | 'playing' | 'paused' | 'over';
-
-const HINTS: Record<Device, Record<Context, string>> = {
-  keyboard: {
-    game: 'Arrows: cursor · A / D: slide · Shift or Space: raise · Esc / P: pause',
-    menu: 'Arrows: choose · Enter: confirm · Esc: back',
-  },
-  gamepad: {
-    game: 'Stick / D-pad: cursor · Right stick or X / B: slide · RT / RB: raise · Start: pause',
-    menu: 'Stick / D-pad: choose · A: confirm · B: back',
-  },
-  touch: { game: 'Drag a tile sideways · Hold Raise', menu: 'Tap to choose' },
-  mouse: { game: 'Drag a tile sideways · Hold Raise', menu: 'Click to choose' },
-};
+export type Screen = 'title' | 'howto' | 'settings' | 'confirm' | 'puzzles' | 'playing' | 'paused' | 'over';
 
 export interface Hud {
   score: number;
   level: number;
   chain: number;
   best: number;
+}
+
+export interface MenuItem {
+  action: string;
+  label: string;
+  disabled?: boolean;
+}
+
+export interface Results {
+  title: string;
+  mood: PimMood;
+  line: string;
+  stats: [string, string | number][];
+  items: MenuItem[];
+  announce: string;
+}
+
+export interface PuzzleCard {
+  id: string;
+  name: string;
+  group: string;
+  number: number;
+  open: boolean;
+  solved: boolean;
 }
 
 function drawExamples(root: HTMLElement) {
@@ -45,13 +58,9 @@ export function formatTime(ticks: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-export interface Mode {
-  swell?: boolean;
-  timer?: boolean;
-  goal?: boolean;
-}
+const onOff = (on: boolean) => (on ? 'on' : 'off');
 
-export function createUi(root: HTMLElement, onAction: (name: string) => void) {
+export function createUi(root: HTMLElement, onAction: (name: string) => void, onVolume: (name: 'music' | 'effects', value: number) => void) {
   root.innerHTML = PAGE;
   drawExamples(root);
   const find = <T extends HTMLElement>(selector: string) => root.querySelector(selector) as T;
@@ -59,9 +68,11 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void) {
   const panels = [...root.querySelectorAll<HTMLElement>('.panel')];
   const hints = [...root.querySelectorAll<HTMLElement>('.hint')];
   const announce = find('#announce');
+  const banner = find('#banner');
   const texts = new Map<string, string>();
   let screen: Screen = 'title';
   let device: Device = 'keyboard';
+  let mode: PlayMode = 'endless';
 
   const slots = [...root.querySelectorAll<HTMLElement>('.pim-slot')];
   const lines = [...root.querySelectorAll<HTMLElement>('.pim-line')];
@@ -69,12 +80,8 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void) {
   const meter = find('.swell-meter');
   const fill = find('.swell-fill');
   const timer = find('#timer');
-  const goal = find('#goal');
   let pim = '';
   let swell = -1;
-  let mode: Required<Mode> = { swell: false, timer: false, goal: false };
-  let ticksLeft: number | null = null;
-  let goalText: string | null = null;
 
   function setPim(mood: PimMood, line: string = PIM_LINES[mood]) {
     if (pim !== mood) {
@@ -97,15 +104,6 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void) {
     }
   }
 
-  function showSlots() {
-    root.toggleAttribute('data-swell', mode.swell);
-    timer.hidden = !mode.timer || ticksLeft === null;
-    goal.hidden = !mode.goal || goalText === null;
-  }
-
-  setPim('idle');
-  setSwell(0);
-
   const setText = (selector: string, value: string | number) => {
     const text = String(value);
     if (texts.get(selector) === text) return;
@@ -114,21 +112,65 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void) {
   };
 
   const panel = () => panels.find((p) => p.dataset.screen === screen);
-  const buttons = () => [...(panel()?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
+  const items = () =>
+    [...(panel()?.querySelectorAll<HTMLElement>('button, input') ?? [])].filter(
+      (e) => !(e as HTMLButtonElement).disabled && !e.hidden,
+    );
 
   function hint() {
-    const text = HINTS[device][screen === 'playing' ? 'game' : 'menu'];
-    for (const element of hints) element.textContent = text;
+    const text = hintText(device, screen === 'playing', mode, root.hasAttribute('data-swell'));
+    for (const element of hints) if (element.textContent !== text) element.textContent = text;
     root.dataset.device = device;
+  }
+
+  function buttons(menu: HTMLElement, list: MenuItem[]) {
+    menu.replaceChildren(
+      ...list.map(({ action, label, disabled }) => {
+        const element = document.createElement('button');
+        element.type = 'button';
+        element.dataset.action = action;
+        element.textContent = label;
+        element.disabled = !!disabled;
+        return element;
+      }),
+    );
+  }
+
+  /** Focus the button for `action`, or the first item. */
+  function focus(action?: string) {
+    const list = items();
+    const target = list.find((e) => e.dataset.action === action) ?? list[0];
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'nearest' });
   }
 
   root.addEventListener('click', (event) => {
     const target = (event.target as Element).closest<HTMLElement>('[data-action]');
     const action = target?.dataset.action;
-    // Keys pressed next belong to the game, not to the power button just used.
-    if (action?.startsWith('swell-')) target?.blur();
+    // Keys pressed next belong to the game, not to the button just used.
+    if (target?.closest('.controls, .note')) target.blur();
     if (action) onAction(action);
   });
+  // Browsers may drop the click of a tap that follows a drag closely, so the
+  // buttons beside the board act on the touch itself. preventDefault stops the click.
+  find('.controls').addEventListener('touchend', (event) => {
+    const target = (event.target as Element).closest<HTMLButtonElement>('button[data-action]');
+    const touch = event.changedTouches[0];
+    if (!target || target.disabled || !touch) return;
+    event.preventDefault();
+    const box = target.getBoundingClientRect();
+    const inside =
+      touch.clientX >= box.left && touch.clientX <= box.right && touch.clientY >= box.top && touch.clientY <= box.bottom;
+    if (inside) onAction(target.dataset.action!);
+  });
+  root.addEventListener('input', (event) => {
+    const input = event.target as HTMLInputElement;
+    const name = input.dataset.setting;
+    if (name === 'music' || name === 'effects') onVolume(name, Number(input.value));
+  });
+
+  setPim('idle');
+  setSwell(0);
 
   return {
     board: find('#board'),
@@ -138,42 +180,67 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void) {
     /** The Swell meter, 0..1000. Also enables the powers that can be afforded. */
     setSwell,
 
-    /** Which of the Swell controls, timer and goal are shown. */
-    setMode(next: Mode) {
-      mode = { swell: !!next.swell, timer: !!next.timer, goal: !!next.goal };
-      showSlots();
+    /** Which game the board and controls are set up for. */
+    setMode(next: PlayMode, withSwell: boolean) {
+      mode = next;
+      root.dataset.mode = next;
+      root.toggleAttribute('data-swell', withSwell);
+      timer.hidden = next !== 'sprint';
+      hint();
     },
 
-    setTimer(ticks: number | null) {
-      ticksLeft = ticks;
-      if (ticks !== null) setText('#timer', formatTime(ticks));
-      showSlots();
+    setTimer(ticks: number) {
+      setText('#timer', formatTime(ticks));
     },
 
-    setGoal(text: string | null) {
-      goalText = text;
-      if (text !== null) setText('#goal', text);
-      showSlots();
+    /** Break is waiting for a tile. */
+    setArmed(armed: boolean) {
+      const button = powers[0]!;
+      button.classList.toggle('held', armed);
+      button.setAttribute('aria-pressed', String(armed));
+      root.toggleAttribute('data-armed', armed);
     },
 
-    show(next: Screen) {
-      if (next === 'title') setPim('idle', 'Hello! Mind the tide.');
-      else if (next === 'playing' && screen !== 'paused') setPim('idle');
+    setCanUndo(can: boolean) {
+      find<HTMLButtonElement>('.controls [data-action="undo"]').disabled = !can;
+    },
+    setCanGoBack(can: boolean) {
+      find<HTMLButtonElement>('.controls [data-action="prev"]').disabled = !can;
+    },
+
+    coach(title: string, text: string) {
+      setText('#coach-title', title);
+      setText('#coach-text', text);
+    },
+
+    banner(text: string | null) {
+      banner.hidden = text === null;
+      if (text !== null && banner.textContent !== text) banner.textContent = text;
+    },
+
+    note(id: 'rotate' | 'soundhint', visible: boolean) {
+      const element = find(`#${id}`);
+      if (element.hidden === visible) element.hidden = !visible;
+    },
+
+    show(next: Screen, focusAction?: string) {
       screen = next;
       root.dataset.screen = next;
       overlay.hidden = next === 'playing';
       find('.controls').inert = next !== 'playing';
-      // The board stays out of sight for the whole pause, so it is not a planning tool.
-      if (next !== 'howto') root.classList.toggle('veiled', next === 'paused');
       for (const p of panels) p.hidden = p.dataset.screen !== next;
       hint();
       if (next === 'playing') (document.activeElement as HTMLElement | null)?.blur();
       else {
         const current = panel();
         if (current) current.scrollTop = 0;
-        buttons()[0]?.focus({ preventScroll: true });
+        focus(focusAction);
+        // A page of text opens at its top, though its only button is at the end.
+        if (next === 'howto' && current) current.scrollTop = 0;
       }
     },
+
+    focus,
 
     setDevice(next: Device) {
       if (next === device) return;
@@ -181,20 +248,30 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void) {
       hint();
     },
 
-    /** Move menu focus. A lone button leaves up and down free to scroll the panel. */
+    /** Move menu focus, or turn the focused slider. */
     navigate(dir: Direction) {
-      const list = buttons();
+      const list = items();
+      const current = list.indexOf(document.activeElement as HTMLElement);
+      const focused = list[current];
+      if (focused instanceof HTMLInputElement && (dir === 'left' || dir === 'right')) {
+        if (dir === 'right') focused.stepUp();
+        else focused.stepDown();
+        focused.dispatchEvent(new Event('input', { bubbles: true }));
+        return;
+      }
+      // A lone button leaves up and down free to scroll the panel.
       if (list.length === 1 && (dir === 'up' || dir === 'down')) {
         panel()?.scrollBy(0, dir === 'up' ? -80 : 80);
         list[0]?.focus({ preventScroll: true });
         return;
       }
-      const current = list.indexOf(document.activeElement as HTMLButtonElement);
-      list[nextFocus(current, list.length, dir)]?.focus();
+      const next = list[current < 0 ? 0 : gridFocus(list.map((e) => e.getBoundingClientRect()), current, dir)];
+      next?.focus({ preventScroll: true });
+      next?.scrollIntoView({ block: 'nearest' });
     },
 
     confirm() {
-      const list = buttons();
+      const list = items();
       const focused = list.find((b) => b === document.activeElement);
       if (focused) focused.click();
       else list[0]?.focus();
@@ -205,20 +282,83 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void) {
       setText('#level', level);
       setText('#chain', chain > 1 ? `×${chain}` : '–');
       setText('#best', best);
-      setText('.best-line', best > 0 ? `Best score: ${best}` : '');
+    },
+
+    bestLine(endless: number, sprint: number, solved: number, total: number) {
+      const parts = [];
+      if (endless > 0) parts.push(`Endless best: ${endless}`);
+      if (sprint > 0) parts.push(`Sprint best: ${sprint}`);
+      if (solved > 0) parts.push(`Puzzles: ${solved} / ${total}`);
+      setText('.best-line', parts.join(' · '));
     },
 
     lastHand(text: string) {
       setText('#last-hand', text);
     },
 
-    gameOver(score: number, bestChain: number, level: number, best: number) {
-      setText('#final-score', score);
-      setText('#final-chain', bestChain > 1 ? `×${bestChain}` : '–');
-      setText('#final-level', level);
-      setText('#final-best', best);
-      setPim('defeated');
-      announce.textContent = `Game over. Score ${score}, level ${level}, best score ${best}.`;
+    settings(settings: Settings, fullscreen: boolean) {
+      for (const input of root.querySelectorAll<HTMLInputElement>('input[data-setting]')) {
+        input.value = String(settings[input.dataset.setting as 'music' | 'effects']);
+      }
+      const label = (name: string, text: string) => {
+        find(`[data-action="toggle-${name}"]`).textContent = text;
+      };
+      label('muted', `Sound: ${onOff(!settings.muted)}`);
+      label('reducedMotion', `Reduced motion: ${settings.reducedMotion}`);
+      label('highContrast', `High contrast: ${onOff(settings.highContrast)}`);
+      label('hand', `Buttons: ${settings.hand}-handed`);
+      label('vibration', `Vibration: ${onOff(settings.vibration)}`);
+      find('[data-action="fullscreen"]').hidden = !fullscreen;
+      root.dataset.hand = settings.hand;
+      root.toggleAttribute('data-still', settings.reducedMotion === 'on');
+    },
+
+    puzzles(cards: readonly PuzzleCard[]) {
+      const groups = [...new Set(cards.map((c) => c.group))];
+      find('#puzzle-grid').replaceChildren(
+        ...groups.flatMap((group) => {
+          const heading = document.createElement('h3');
+          heading.textContent = group;
+          const grid = document.createElement('div');
+          grid.className = 'puzzle-row';
+          for (const card of cards.filter((c) => c.group === group)) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.dataset.action = card.id;
+            button.disabled = !card.open;
+            button.classList.toggle('solved', card.solved);
+            button.textContent = String(card.number);
+            const state = card.solved ? ', solved' : card.open ? '' : ', locked';
+            button.setAttribute('aria-label', `Puzzle ${card.number}: ${card.name}${state}`);
+            button.title = card.name;
+            grid.append(button);
+          }
+          return [heading, grid];
+        }),
+      );
+    },
+
+    pauseMenu(list: MenuItem[]) {
+      buttons(find('#pause-menu'), list);
+    },
+
+    results({ title, mood, line, stats, items: list, announce: text }: Results) {
+      setText('#over-title', title);
+      find('#results').replaceChildren(
+        ...stats.map(([name, value]) => {
+          const box = document.createElement('div');
+          box.className = 'stat';
+          const dt = document.createElement('dt');
+          const dd = document.createElement('dd');
+          dt.textContent = name;
+          dd.textContent = String(value);
+          box.append(dt, dd);
+          return box;
+        }),
+      );
+      buttons(find('#over-menu'), list);
+      setPim(mood, line);
+      announce.textContent = text;
     },
 
     clearAnnouncement() {

@@ -1,4 +1,4 @@
-import { RANK_COUNT, SUIT_COUNT } from './config';
+import { RANK_COUNT, SUIT_COUNT, twistAt } from './config';
 import { findHandsInLine } from './hands';
 import { randomInt } from './rng';
 import type { Card, GameState } from './types';
@@ -61,7 +61,8 @@ export function dealRow(state: GameState, ids: readonly number[]): Card[] {
 
 /** Coats some cards of an arriving row, as the level twist asks. */
 function coatRow(state: GameState, row: Card[]): void {
-  const { twist, kelpPerRow, icePerRow } = state.config;
+  const { kelpPerRow, icePerRow } = state.config;
+  const twist = twistAt(state.config, state.level);
   if (twist !== 'kelp' && twist !== 'ice') return;
   const free = row.map((_, col) => col);
   for (let n = twist === 'kelp' ? kelpPerRow : icePerRow; n > 0; n--) {

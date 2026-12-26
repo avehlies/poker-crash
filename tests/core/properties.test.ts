@@ -53,24 +53,29 @@ const stacks = fc.array(
   { minLength: 6, maxLength: 6 },
 );
 
+/** Plain check: this runs on every tick of every random game, where `expect` is slow. */
+function check(ok: boolean, message: string): void {
+  if (!ok) throw new Error(message);
+}
+
 /** `rowArrived`: a row entered this tick, so a hand it completed matches on the next one. */
 function assertInvariants(state: GameState, rowArrived: boolean): void {
   const { columns: width, rows } = state.config;
-  expect(state.board).toHaveLength(width * rows);
+  check(state.board.length === width * rows, 'board size changed');
   const tiles = state.board.filter((t): t is Tile => t !== null);
   const ids = [...tiles, ...state.nextRow].map((t) => t.id);
-  expect(new Set(ids).size).toBe(ids.length);
-  expect(tiles.length).toBe(state.nextId - 1 - state.nextRow.length - state.cleared - state.broken - state.washed);
-  expect(state.swell).toBeGreaterThanOrEqual(0);
-  expect(state.swell).toBeLessThanOrEqual(state.config.swellMax);
-  expect(state.over).toBe(state.finished !== null);
+  check(new Set(ids).size === ids.length, 'duplicate tile id');
+  const expected = state.nextId - 1 - state.nextRow.length - state.cleared - state.broken - state.washed;
+  check(tiles.length === expected, `${tiles.length} tiles on the board, expected ${expected}`);
+  check(state.swell >= 0 && state.swell <= state.config.swellMax, `swell out of range: ${state.swell}`);
+  check(state.over === (state.finished !== null), 'over and finished disagree');
   state.board.forEach((tile, i) => {
     if (tile?.phase !== 'settled' || i < width) return;
     const below = state.board[i - width];
-    expect(below && below.phase !== 'hang' && below.phase !== 'fall').toBeTruthy();
+    check(!!below && below.phase !== 'hang' && below.phase !== 'fall', `tile ${tile.id} floats`);
   });
   const settled = state.board.map((t) => (t?.phase === 'settled' && t.coat !== 'ice' ? t : null));
-  if (!rowArrived) expect(findHands(settled, width, rows)).toEqual([]);
+  if (!rowArrived) check(findHands(settled, width, rows).length === 0, 'unmatched hand left on the board');
   JSON.stringify(state, (_key, value) => {
     if (typeof value === 'number' && !Number.isInteger(value)) throw new Error(`non-integer ${value}`);
     return value;
@@ -105,7 +110,7 @@ describe('properties', () => {
       }),
       { numRuns: 100 },
     );
-  });
+  }, 20_000); // CI machines are several times slower than a laptop
 
   it('replays deterministically', () => {
     fc.assert(

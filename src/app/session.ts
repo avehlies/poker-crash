@@ -1,24 +1,65 @@
-import { createGame, REPLAY_VERSION, step, type Command, type GameEvent, type Position, type Replay } from '../core';
-import { followTide, moveCursor } from '../input/cursor';
+import {
+  createConfig,
+  createGame,
+  REPLAY_VERSION,
+  step,
+  type Command,
+  type GameConfig,
+  type GameEvent,
+  type GameState,
+  type Layout,
+  type Position,
+  type Replay,
+  type SwellAction,
+} from '../core';
+import { clamp, followTide, moveCursor } from '../input/cursor';
 import { advanceSlide, findTile, nudge, type Slide } from '../input/slider';
 import type { Direction } from '../input/types';
 
-/** One game: the core state plus the cursor, the pending slide and the replay. */
-export function createSession(seed: number) {
-  const state = createGame(seed);
+export interface SessionOptions {
+  seed: number;
+  config?: GameConfig;
+  layout?: Layout;
+  cursor?: Position;
+  /** The starting board is already made (tutorial steps). */
+  state?: GameState;
+}
+
+interface Snapshot {
+  state: GameState;
+  cursor: Position;
+  commands: number;
+  ticks: number;
+}
+
+/** One game: the core state plus the cursor, the pending input and the replay. */
+export function createSession({ seed, config = createConfig(), layout, cursor: start, state: given }: SessionOptions) {
+  const state = given ?? createGame(seed, config, layout);
   const { columns, rows } = state.config;
+  /**
+   * Puzzles take moves only from a resting board, which makes move limits
+   * exact. One move may wait its turn.
+   */
+  const restOnly = state.config.mode === 'puzzle';
   const replay: Replay = {
     version: REPLAY_VERSION,
     seed,
     config: structuredClone(state.config),
+    ...(layout ? { layout } : {}),
     commands: [],
     ticks: 0,
   };
-  let cursor: Position = { col: 2, row: 2 };
+  let cursor: Position = start ?? { col: 2, row: 2 };
   let slide: Slide | null = null;
   /** True while the cursor travels with a tile slid by button or key. */
   let follow = false;
   let bestChain = 1;
+  /** Swell commands for the next tick; a break names its tile by id. */
+  let powers: ({ power: 'slow' | 'crash' } | { power: 'break'; id: number })[] = [];
+  const history: Snapshot[] = [];
+
+  const resting = () => state.board.every((tile) => !tile || tile.phase === 'settled');
+  const tileAt = ({ col, row }: Position) => state.board[row * columns + col];
 
   return {
     state,
@@ -29,6 +70,9 @@ export function createSession(seed: number) {
     get bestChain() {
       return bestChain;
     },
+    get canUndo() {
+      return history.length > 0;
+    },
 
     moveCursor(dir: Direction) {
       follow = false;
@@ -37,9 +81,11 @@ export function createSession(seed: number) {
 
     /** Slide the tile under the cursor. */
     slideSelected(dir: -1 | 1) {
+      // One move is already waiting.
+      if (restOnly && slide && findTile(state, slide.id)?.col !== slide.target) return;
       // While a slide is under way the cursor still means that tile.
       const moving = follow && slide ? findTile(state, slide.id) : null;
-      const tile = moving?.tile ?? state.board[cursor.row * columns + cursor.col];
+      const tile = moving?.tile ?? tileAt(cursor);
       if (!tile) return;
       slide = nudge(state, slide, tile.id, dir);
       follow = true;
@@ -52,15 +98,48 @@ export function createSession(seed: number) {
     },
 
     slideTo(target: Slide) {
+      const found = restOnly ? findTile(state, target.id) : null;
+      const next = found ? Math.max(found.col - 1, Math.min(found.col + 1, target.target)) : target.target;
       follow = true;
-      slide = target;
+      slide = { id: target.id, target: next };
+    },
+
+    /** Use a Swell power; Break takes the tile at `at`, or under the cursor. */
+    swell(power: SwellAction, at: Position = cursor) {
+      if (power !== 'break') powers.push({ power });
+      else {
+        cursor = at;
+        const tile = tileAt(at);
+        if (tile) powers.push({ power, id: tile.id });
+      }
+    },
+
+    /** Puts the board back as it was before the last move. */
+    undo(): boolean {
+      const last = history.pop();
+      if (!last) return false;
+      Object.assign(state, last.state);
+      cursor = last.cursor;
+      replay.commands.length = last.commands;
+      replay.ticks = last.ticks;
+      slide = null;
+      follow = false;
+      return true;
     },
 
     tick(raiseHeld: boolean): GameEvent[] {
       if (state.over) return [];
       const commands: Command[] = [];
-      if (raiseHeld !== state.raising) commands.push({ type: 'raise', held: raiseHeld });
-      if (slide) {
+      if (state.config.tide && raiseHeld !== state.raising) commands.push({ type: 'raise', held: raiseHeld });
+      for (const queued of powers) {
+        if (queued.power !== 'break') commands.push({ type: queued.power });
+        else {
+          const found = findTile(state, queued.id);
+          if (found) commands.push({ type: 'break', col: found.col, row: found.row });
+        }
+      }
+      powers = [];
+      if (slide && (!restOnly || resting())) {
         const next = advanceSlide(state, slide);
         if (next.command) commands.push(next.command);
         if (next.done) {
@@ -68,10 +147,22 @@ export function createSession(seed: number) {
           follow = false;
         }
       }
+      if (restOnly && commands.some((c) => c.type === 'move')) {
+        history.push({
+          state: structuredClone(state),
+          cursor: { ...cursor },
+          commands: replay.commands.length,
+          ticks: replay.ticks,
+        });
+      }
       if (commands.length > 0) replay.commands.push({ tick: state.tick, commands });
       const events = step(state, commands);
       replay.ticks++;
-      if (events.some((e) => e.type === 'rowAdded')) cursor = followTide(cursor, rows);
+      for (const event of events) {
+        // Stay on the same tiles as the stack shifts.
+        if (event.type === 'crashed') cursor = { col: cursor.col, row: clamp(cursor.row - event.rows, rows - 1) };
+        else if (event.type === 'rowAdded') cursor = followTide(cursor, rows);
+      }
       if (follow && slide) {
         const found = findTile(state, slide.id);
         if (found) cursor = { col: found.col, row: cursor.row };

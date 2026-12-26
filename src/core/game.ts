@@ -1,4 +1,4 @@
-import { createConfig, RANK_COUNT, ROW_UNITS, SUIT_COUNT, type GameConfig } from './config';
+import { createConfig, RANK_COUNT, ROW_UNITS, SUIT_COUNT, twistAt, type GameConfig } from './config';
 import { dealNewRow } from './deal';
 import { findHands } from './hands';
 import { levelFor, scoreHands } from './scoring';
@@ -376,9 +376,14 @@ function endChain(state: GameState, events: GameEvent[]): void {
 const topRow = (state: GameState) => state.board.slice(-state.config.columns);
 
 function advanceSurge(state: GameState, events: GameEvent[]): void {
-  const { twist, surgeInterval, surgeWarningTicks, surgeRows } = state.config;
-  if (twist !== 'surge') return;
+  const { surgeInterval, surgeWarningTicks, surgeRows } = state.config;
   const { surge } = state;
+  if (twistAt(state.config, state.level) !== 'surge') {
+    // Leaving a surge level drops any surge still pending.
+    surge.timer = surgeInterval;
+    surge.rows = 0;
+    return;
+  }
   surge.timer--;
   if (surge.timer === surgeWarningTicks) {
     events.push({ type: 'surgeWarning', ticks: surgeWarningTicks, rows: surgeRows });

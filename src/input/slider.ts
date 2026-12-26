@@ -7,6 +7,9 @@ export interface Slide {
   target: number;
 }
 
+const movesSpent = ({ config, moves }: GameState) =>
+  config.mode === 'puzzle' && config.moveLimit !== null && moves >= config.moveLimit;
+
 export function findTile(state: GameState, id: number): (Position & { tile: Tile }) | null {
   const { columns } = state.config;
   const index = state.board.findIndex((tile) => tile?.id === id);
@@ -31,14 +34,14 @@ export function advanceSlide(state: GameState, slide: Slide): { command: Command
   const found = findTile(state, slide.id);
   const stop = { command: null, done: true };
   const wait = { command: null, done: false };
-  if (!found) return stop;
+  if (!found || movesSpent(state)) return stop;
   const { col, row, tile } = found;
-  if (tile.phase === 'lock' || tile.phase === 'fall') return stop;
+  if (tile.coat === 'kelp' || tile.phase === 'lock' || tile.phase === 'fall') return stop;
   if (tile.phase === 'move') return wait;
   if (col === slide.target) return stop;
   const dir = slide.target > col ? 1 : -1;
   const other = state.board[row * state.config.columns + col + dir];
+  if (other?.coat === 'kelp' || other?.phase === 'lock' || other?.phase === 'fall') return stop;
   if (other?.phase === 'move') return wait;
-  if (other?.phase === 'lock' || other?.phase === 'fall') return stop;
   return { command: { type: 'move', col, row, dir }, done: false };
 }
