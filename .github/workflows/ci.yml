@@ -38,5 +38,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
       - run: terraform fmt -check -recursive
-      - run: terraform -chdir=terraform/aws init -backend=false -lockfile=readonly
-      - run: terraform -chdir=terraform/aws validate
+      - name: Validate bootstrap
+        run: |
+          terraform -chdir=terraform/bootstrap init -backend=false -lockfile=readonly
+          terraform -chdir=terraform/bootstrap validate
+      - name: Validate aws
+        run: |
+          terraform -chdir=terraform/aws init -backend=false -lockfile=readonly
+          terraform -chdir=terraform/aws validate

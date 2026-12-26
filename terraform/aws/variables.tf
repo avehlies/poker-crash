@@ -1,3 +1,13 @@
+variable "aws_account_id" {
+  type        = string
+  description = "Poker Crash's own AWS account. Terraform refuses to run with credentials for any other account."
+
+  validation {
+    condition     = can(regex("^[0-9]{12}$", var.aws_account_id))
+    error_message = "Give the 12-digit account ID, in quotes."
+  }
+}
+
 variable "region" {
   type    = string
   default = "us-east-2"
@@ -49,10 +59,4 @@ variable "github_oidc_sub_prefix" {
     `gh api repos/OWNER/REPO/actions/oidc/customization/sub`, e.g. "repo:owner@123/name@456".
     Leave empty for name-based subjects.
   EOT
-}
-
-variable "create_github_oidc_provider" {
-  type        = bool
-  default     = false
-  description = "An AWS account can hold only one GitHub OIDC provider, and bringo-terraform makes it. Set true in an account without one."
 }

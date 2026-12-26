@@ -97,6 +97,7 @@ To put it on the internet with HTTPS, see
 | `src/ui/` | HTML overlay: menus, HUD, styles |
 | `src/app/` | Fixed 60 Hz loop, sessions and replays, saves, unlocks, tutorial judging, offline and wake lock, wiring |
 | `tools/` | Puzzle generator and the service worker build plugin |
+| `terraform/bootstrap/` | One-time Terraform for the state bucket and budget alert |
 | `terraform/aws/` | Terraform for the EC2 server, ECR and Cloudflare |
 | `deploy/k3s/` | Kubernetes manifests and the script that applies them on the server |
 | `tests/` | Vitest unit and property tests |
