@@ -81,30 +81,8 @@ docker compose up -d --build
 Set `POKER_CRASH_PORT` to use another port. To update, `git pull` and run the
 same command again.
 
-### Behind Nginx Proxy Manager
-
-If Nginx Proxy Manager runs in Docker on the same machine, join its network, so
-the game needs no open port. Find the network's name with `docker network ls`,
-then put these two lines in a `.env` file beside `compose.yaml`:
-
-```sh
-NPM_NETWORK=your_npm_network
-COMPOSE_FILE=compose.yaml:compose.npm.yaml
-```
-
-Run `docker compose up -d --build`, then add a Proxy Host:
-
-| Field | Value |
-| --- | --- |
-| Domain names | your domain |
-| Scheme | `http` |
-| Forward hostname | `poker-crash` (or this machine's LAN address, without `compose.npm.yaml`) |
-| Forward port | `8080` |
-| Cache Assets | off, as the server sends its own cache rules |
-| SSL | request a certificate and turn on Force SSL |
-
-HTTPS matters: browsers allow offline play and installing only over HTTPS, and
-may hide controllers from pages without it.
+To put it on the internet with HTTPS, see
+[Deploying behind Nginx Proxy Manager](docs/deploy-nginx-proxy-manager.md).
 
 ## Layout
 
