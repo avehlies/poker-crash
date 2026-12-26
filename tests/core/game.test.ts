@@ -203,8 +203,8 @@ describe('tide', () => {
 
   it('has a decreasing interval table with a floor', () => {
     const table = createConfig().rowIntervals;
-    expect(table.slice(0, 3)).toEqual([480, 451, 423]);
-    expect(table.at(-1)).toBe(90);
+    expect(table.slice(0, 3)).toEqual([360, 288, 230]);
+    expect(table.at(-1)).toBe(6);
   });
 
   it('rises much faster while raise is held', () => {

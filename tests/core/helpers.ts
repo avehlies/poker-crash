@@ -8,7 +8,7 @@ export function parseCard(token: string, id = 0) {
   const rank = RANKS.indexOf(token[0] as string);
   const suit = SUITS.indexOf(token[1] as string);
   if (rank < 0 || suit < 0) throw new Error(`bad card ${token}`);
-  return { id, rank, suit };
+  return { id, rank, suit, coat: null };
 }
 
 export const parseLine = (text: string) =>

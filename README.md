@@ -89,10 +89,51 @@ A tile can count in a row hand and a column hand at once.
 that fall because of a clear complete another hand, the chain number goes up and
 those hands score times the chain number.
 
-**Tide.** A new row, previewed below the board, rises every 8 seconds at level 1,
-6% faster each level (at best every 1.5 seconds). A level is 30 cleared tiles.
-New rows are dealt without ready-made hands, and the previewed tiles never change.
-The tide waits while tiles are locked. Hold raise to hurry it.
+**Tide.** A new row, previewed below the board, rises every 6 seconds at level 1,
+20% faster each level (down to a tenth of a second). A level is 30 tiles cleared
+by hands. New rows are dealt without ready-made hands, and the previewed tiles
+never change. The tide waits while tiles are locked. Hold raise to hurry it. It
+can be switched off (`tide: false`): no rows, preview, raising or danger.
 
 **Losing.** A resting tile in the top row starts a 2 second countdown, paused
 while tiles are locked. Empty the top row before it ends, or the game is over.
+
+**Swell.** A meter from 0 to 1000 gains 8 per tile cleared by a hand, plus
+15 × (chain − 1) when a chain advances. It pays for three actions; a command
+that cannot be paid for, or has no valid target, does nothing.
+
+| Action | Cost | Effect |
+| --- | --- | --- |
+| Break | 200 | Removes one resting or hanging tile. Those above fall with a chain mark, so it can start a chain |
+| Slow | 350 | For 8 seconds the tide and surges rise at quarter speed and tiles hang and fall at half speed. Raise, sliding and the cursor are unaffected. Does not stack |
+| Crash | 1000 | The bottom two rows wash away and the stack moves down. Not while any tile is locked |
+
+Broken and washed tiles score nothing and do not count toward levels.
+
+**Modes** (`config.mode`).
+
+- `endless`: play until the tide reaches the top.
+- `sprint`: 3 minutes. At zero, commands are refused, the tide and danger
+  countdown stop, tiles in motion and chains finish, then the game ends.
+- `puzzle`: a given board, no tide and no swell, an optional move limit
+  (`moveLimit`, each accepted move counts). Solved when the board is empty;
+  stuck when the moves are gone, everything rests and tiles remain.
+
+`state.finished` says why a game ended: `time`, `solved`, `stuck` or `tide`.
+
+**Twists** (`config.twist`, one per level theme).
+
+| Twist | Level | Rule |
+| --- | --- | --- |
+| `none` | Low Tide | No twist |
+| `kelp` | Kelp Market | Each arriving row has a tangled tile. It cannot be moved, but falls and matches. A hand clearing directly beside, above or below frees it |
+| `surge` | Storm Drain | Every 20 seconds, after a 2 second warning, the next two rows rise at raise speed |
+| `ice` | Ice Shelf | Each arriving row has a frozen tile. It can be moved but takes no part in hands until a hand clears directly beside, above or below |
+
+Coated tiles per row are set by `kelpPerRow` and `icePerRow` (0 to 2). The rows a
+game starts with are never coated.
+
+```ts
+const layout = parseLayout(['.. .. .. .. .. ..', 'Ts Th .. Td .. ..']); // top to bottom
+const puzzle = createGame(seed, createConfig({ mode: 'puzzle', moveLimit: 1 }), layout);
+```

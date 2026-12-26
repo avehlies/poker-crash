@@ -9,7 +9,7 @@ function shiftedSettled(state: GameState): (Card | null)[] {
   const cells: (Card | null)[] = new Array<Card | null>(columns * rows).fill(null);
   for (let i = 0; i < columns * (rows - 1); i++) {
     const tile = state.board[i];
-    if (tile?.phase === 'settled') cells[i + columns] = tile;
+    if (tile?.phase === 'settled' && tile.coat !== 'ice') cells[i + columns] = tile;
   }
   return cells;
 }
@@ -28,7 +28,7 @@ export function rowCreatesHand(state: GameState, row: readonly (Card | null)[]):
 }
 
 function randomCard(state: GameState, id: number): Card {
-  return { id, rank: randomInt(state, RANK_COUNT), suit: randomInt(state, SUIT_COUNT) };
+  return { id, rank: randomInt(state, RANK_COUNT), suit: randomInt(state, SUIT_COUNT), coat: null };
 }
 
 /**
@@ -42,7 +42,7 @@ function fallbackRow(state: GameState, ids: readonly number[]): Card[] {
     for (let n = 0; n < RANK_COUNT * SUIT_COUNT; n++) {
       // Vary the starting card by column so the fallback row is not monotonous.
       const k = (n + col * 7) % (RANK_COUNT * SUIT_COUNT);
-      row[col] = { id, rank: k % RANK_COUNT, suit: k % SUIT_COUNT };
+      row[col] = { id, rank: k % RANK_COUNT, suit: k % SUIT_COUNT, coat: null };
       if (!rowCreatesHand(state, row)) return;
     }
     throw new Error('no safe card for incoming row');
@@ -59,7 +59,21 @@ export function dealRow(state: GameState, ids: readonly number[]): Card[] {
   return fallbackRow(state, ids);
 }
 
-export function dealNewRow(state: GameState): Card[] {
+/** Coats some cards of an arriving row, as the level twist asks. */
+function coatRow(state: GameState, row: Card[]): void {
+  const { twist, kelpPerRow, icePerRow } = state.config;
+  if (twist !== 'kelp' && twist !== 'ice') return;
+  const free = row.map((_, col) => col);
+  for (let n = twist === 'kelp' ? kelpPerRow : icePerRow; n > 0; n--) {
+    const [col] = free.splice(randomInt(state, free.length), 1) as [number];
+    (row[col] as Card).coat = twist;
+  }
+}
+
+/** The next arriving row. `coated` is false for the rows a game starts with. */
+export function dealNewRow(state: GameState, coated = true): Card[] {
   const ids = Array.from({ length: state.config.columns }, () => state.nextId++);
-  return dealRow(state, ids);
+  const row = dealRow(state, ids);
+  if (coated) coatRow(state, row);
+  return row;
 }

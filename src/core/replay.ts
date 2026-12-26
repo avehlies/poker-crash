@@ -1,13 +1,15 @@
 import type { GameConfig } from './config';
 import { createGame, step } from './game';
-import type { Command, GameState } from './types';
+import type { Command, GameState, Layout } from './types';
 
-export const REPLAY_VERSION = 1;
+export const REPLAY_VERSION = 2;
 
 export interface Replay {
   version: number;
   seed: number;
   config: GameConfig;
+  /** The starting board, if the game was given one. */
+  layout?: Layout;
   /** Only ticks that had commands. */
   commands: { tick: number; commands: Command[] }[];
   /** Total number of step calls. */
@@ -19,7 +21,7 @@ export function run(replay: Replay): GameState {
     throw new Error(`unsupported replay version ${replay.version}`);
   }
   const byTick = new Map(replay.commands.map((entry) => [entry.tick, entry.commands]));
-  const state = createGame(replay.seed, replay.config);
+  const state = createGame(replay.seed, replay.config, replay.layout);
   for (let tick = 0; tick < replay.ticks; tick++) step(state, byTick.get(tick));
   return state;
 }

@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { createConfig, createGame, findHands, hashState, REPLAY_VERSION, run, step } from '../../src/core';
-import type { Command, GameState, Replay, Tile } from '../../src/core';
+import type { Command, GameConfig, GameState, Layout, Replay, Tile } from '../../src/core';
 
 const command: fc.Arbitrary<Command> = fc.oneof(
   {
@@ -14,7 +14,29 @@ const command: fc.Arbitrary<Command> = fc.oneof(
     }),
   },
   { weight: 1, arbitrary: fc.record({ type: fc.constant('raise' as const), held: fc.boolean() }) },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      type: fc.constant('break' as const),
+      col: fc.integer({ min: -1, max: 6 }),
+      row: fc.integer({ min: -1, max: 12 }),
+    }),
+  },
+  { weight: 1, arbitrary: fc.constant({ type: 'slow' as const }) },
+  { weight: 1, arbitrary: fc.constant({ type: 'crash' as const }) },
 );
+
+/** Modes and twists, with short timers so their events happen within a script. */
+const variant = fc.constantFrom<Partial<GameConfig>>(
+  {},
+  { mode: 'sprint', timeLimit: 200 },
+  { tide: false },
+  { mode: 'puzzle', moveLimit: 20 },
+  { twist: 'kelp', kelpPerRow: 2, rowTicks: 90 },
+  { twist: 'ice', icePerRow: 2, rowTicks: 90 },
+  { twist: 'surge', surgeInterval: 100, surgeWarningTicks: 30 },
+);
+const swell = fc.integer({ min: 0, max: 1000 });
 
 const script = fc.array(fc.array(command, { maxLength: 3 }), { minLength: 50, maxLength: 150 });
 const columns = fc.constantFrom(5, 6);
@@ -38,13 +60,16 @@ function assertInvariants(state: GameState, rowArrived: boolean): void {
   const tiles = state.board.filter((t): t is Tile => t !== null);
   const ids = [...tiles, ...state.nextRow].map((t) => t.id);
   expect(new Set(ids).size).toBe(ids.length);
-  expect(tiles.length).toBe(state.nextId - 1 - state.nextRow.length - state.cleared);
+  expect(tiles.length).toBe(state.nextId - 1 - state.nextRow.length - state.cleared - state.broken - state.washed);
+  expect(state.swell).toBeGreaterThanOrEqual(0);
+  expect(state.swell).toBeLessThanOrEqual(state.config.swellMax);
+  expect(state.over).toBe(state.finished !== null);
   state.board.forEach((tile, i) => {
     if (tile?.phase !== 'settled' || i < width) return;
     const below = state.board[i - width];
     expect(below && below.phase !== 'hang' && below.phase !== 'fall').toBeTruthy();
   });
-  const settled = state.board.map((t) => (t?.phase === 'settled' ? t : null));
+  const settled = state.board.map((t) => (t?.phase === 'settled' && t.coat !== 'ice' ? t : null));
   if (!rowArrived) expect(findHands(settled, width, rows)).toEqual([]);
   JSON.stringify(state, (_key, value) => {
     if (typeof value === 'number' && !Number.isInteger(value)) throw new Error(`non-integer ${value}`);
@@ -55,13 +80,15 @@ function assertInvariants(state: GameState, rowArrived: boolean): void {
 describe('properties', () => {
   it('holds invariants from random boards and commands', () => {
     fc.assert(
-      fc.property(seed, columns, stacks, script, (s, width, piles, entries) => {
-        const state = createGame(s, createConfig({ columns: width, initialRows: 0 }));
+      fc.property(seed, columns, stacks, script, variant, swell, (s, width, piles, entries, extra, start) => {
+        const state = createGame(s, createConfig({ columns: width, initialRows: 0, ...extra }));
+        if (state.config.mode !== 'puzzle') state.swell = start;
         piles.slice(0, width).forEach((pile, col) => {
           pile.forEach((card, row) => {
             state.board[row * width + col] = {
               ...card,
               id: state.nextId++,
+              coat: row % 5 === 4 ? (col % 2 ? 'ice' : 'kelp') : null,
               phase: 'settled',
               timer: 0,
               chain: false,
@@ -70,20 +97,27 @@ describe('properties', () => {
         });
         // The first step resolves the built-in hands; invariants hold from then on.
         for (const commands of toTicks(entries)) {
+          const over = state.over;
           const events = step(state, commands);
-          assertInvariants(state, events.some((e) => e.type === 'rowAdded'));
+          if (over) expect(events).toEqual([]);
+          else assertInvariants(state, events.some((e) => e.type === 'rowAdded'));
         }
       }),
-      { numRuns: 30 },
+      { numRuns: 100 },
     );
   });
 
   it('replays deterministically', () => {
     fc.assert(
-      fc.property(seed, columns, script, (s, width, entries) => {
-        const config = createConfig({ columns: width });
+      fc.property(seed, columns, script, variant, stacks, (s, width, entries, extra, piles) => {
+        // Low costs, so swell commands are used in ordinary play.
+        const config = createConfig({ columns: width, breakCost: 20, slowCost: 30, crashCost: 60, ...extra });
+        const layout: Layout | undefined =
+          config.mode === 'puzzle'
+            ? Array.from({ length: 12 }, (_, i) => piles.slice(0, width).map((pile) => pile[11 - i] ?? null))
+            : undefined;
         const ticks = toTicks(entries);
-        const live = createGame(s, config);
+        const live = createGame(s, config, layout);
         let rowArrived = false;
         for (const commands of ticks) {
           rowArrived = step(live, commands).some((e) => e.type === 'rowAdded');
@@ -92,12 +126,13 @@ describe('properties', () => {
           version: REPLAY_VERSION,
           seed: s,
           config,
+          layout,
           commands: ticks.flatMap((commands, tick) => (commands.length ? [{ tick, commands }] : [])),
           ticks: ticks.length,
         };
         const copy = JSON.parse(JSON.stringify(replay)) as Replay;
         expect(hashState(run(copy))).toBe(hashState(live));
-        assertInvariants(live, rowArrived);
+        if (!live.over) assertInvariants(live, rowArrived);
       }),
       { numRuns: 30 },
     );
@@ -116,7 +151,7 @@ describe('properties', () => {
 
   it('hashes different states differently and rejects unknown replay versions', () => {
     expect(hashState(createGame(1))).not.toBe(hashState(createGame(2)));
-    const replay = { version: 2, seed: 1, config: createConfig(), commands: [], ticks: 0 };
+    const replay = { version: 1, seed: 1, config: createConfig(), commands: [], ticks: 0 };
     expect(() => run(replay)).toThrow(/version/);
   });
 });
