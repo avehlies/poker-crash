@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { challengeView, outcome, tooFarAhead } from '../src/app/challengeView';
+import { challengeView, outcome } from '../src/app/challengeView';
 import { readChallenge, withoutChallenge } from '../src/app/share';
 
 describe('a friend’s challenge', () => {
@@ -11,30 +11,13 @@ describe('a friend’s challenge', () => {
     expect(readChallenge(withoutChallenge('?c=nonsense&c=1-sprint-4-5'))).toBe(null);
   });
 
-  it('allows a tide one day ahead and no more', () => {
-    expect(tooFarAhead({ mode: 'daily', day: 11, score: 1 }, 10)).toBe(false);
-    expect(tooFarAhead({ mode: 'daily', day: 12, score: 1 }, 10)).toBe(true);
-    expect(tooFarAhead({ mode: 'sprint', seed: 4000, score: 1 }, 10)).toBe(false);
-  });
-
   it('says what it is', () => {
-    const daily = { mode: 'daily', day: 12, score: 18450 } as const;
-    expect(challengeView(daily, false, false)).toEqual({
-      what: 'Daily Tide #12',
+    expect(challengeView({ mode: 'sprint', seed: 4000, score: 18450 })).toEqual({
+      what: 'Sprint',
       target: '18,450',
       rule: 'Same tiles, same tide. Three minutes.',
-      note: '',
-      notice: '',
-      play: 'Take it on',
     });
-    expect(challengeView(daily, false, true).play).toBe('Resume your run');
-    expect(challengeView(daily, false, false, 'Posts.').notice).toBe('Posts.');
-    expect(challengeView(daily, true, false, 'Posts.').notice).toBe('');
-    expect(challengeView(daily, true, false).note).toBe('You’ve played this one, so this run is practice.');
-    expect(challengeView({ mode: 'endless', seed: 1, score: 5 }, false, false)).toMatchObject({
-      what: 'Endless',
-      rule: 'Same tiles, same tide.',
-    });
+    expect(challengeView({ mode: 'endless', seed: 1, score: 5 })).toMatchObject({ what: 'Endless', rule: 'Same tiles, same tide.' });
   });
 
   it('says who won', () => {

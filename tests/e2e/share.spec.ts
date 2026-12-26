@@ -30,7 +30,7 @@ async function visit(page: Page, query: string) {
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
-test('a daily run is copied with a controller, and a friend takes it on and beats it', async ({ page, browser }) => {
+test('a daily run is copied with a controller, and names the site', async ({ page }) => {
   const errors = watchErrors(page);
   await setDate(page, '2027-01-10');
   await stubCopy(page);
@@ -40,7 +40,6 @@ test('a daily run is copied with a controller, and a friend takes it on and beat
   await page.getByRole('button', { name: /^Daily Tide #16/ }).click();
   await press(page, 'a');
   expect(await screen(page)).toBe('playing');
-  const dealt = await tiles(page);
   await setScore(page, 1200);
   await finishTimed(page);
   await expect(button(page, 'Share')).toBeFocused();
@@ -49,10 +48,17 @@ test('a daily run is copied with a controller, and a friend takes it on and beat
   await press(page, 'a');
   await expect(page.locator('.panel[data-screen="over"] .shared')).toHaveText('Copied! Paste it in a text or Slack.');
   await expect(page.locator('#announce')).toHaveText('Copied! Paste it in a text or Slack.');
-  const link = `${BASE}?c=1-daily-16-1200`;
   // The score was set by hand, so no stretch scored it.
-  const text = `Poker Crash 🌊 Daily Tide #16\n💧💧💧💧💧💧\n1,200 points\nCan you beat it? ${link}`;
+  const text = 'Poker Crash 🌊 Daily Tide #16\n💧💧💧💧💧💧\n1,200 points\nCan you beat it? https://pokercrash.com';
   expect(await copied(page)).toBe(text);
+
+  // After practice, the counted run is still what is shared.
+  await button(page, 'Practice this tide').click();
+  await setScore(page, 1500);
+  await finishTimed(page);
+  await page.evaluate(() => Object.assign(window, { __copied: '' }));
+  await button(page, 'Share').click();
+  await expect.poll(() => copied(page)).toBe(text);
 
   // Another screen forgets it; the daily screen shares the same.
   await button(page, 'Calendar').click();
@@ -64,15 +70,29 @@ test('a daily run is copied with a controller, and a friend takes it on and beat
   await page.getByRole('button', { name: /^January 9,/ }).click();
   await expect(page.locator('.shared:not(:empty)')).toHaveCount(0);
   await expect(button(page, 'Share')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('a sprint is shared, and a friend takes it on and beats it', async ({ page, browser }) => {
+  const errors = watchErrors(page);
+  await stubCopy(page);
+  await open(page);
+  await pauseLoop(page);
+  await button(page, 'Sprint (3 min)').click();
+  const dealt = await tiles(page);
+  await setScore(page, 1200);
+  await finishTimed(page);
+  await button(page, 'Challenge a friend').click();
+  const link = `${BASE}?c=1-sprint-123-1200`;
+  await expect.poll(() => copied(page)).toContain(`Can you beat it? ${link}`);
 
   const context = await browser.newContext();
   const friend = await context.newPage();
   const friendErrors = watchErrors(friend);
-  await setDate(friend, '2027-01-10');
   await visit(friend, link.split('?')[1]!);
   expect(await screen(friend)).toBe('challenge');
   expect(new globalThis.URL(friend.url()).search).toBe('?debug&draw=60000');
-  await expect(friend.locator('#challenge-what')).toHaveText('Daily Tide #16');
+  await expect(friend.locator('#challenge-what')).toHaveText('Sprint');
   await expect(friend.locator('#challenge-target')).toHaveText('1,200');
   await expect(button(friend, 'Take it on')).toBeFocused();
   await button(friend, 'How to play').click();
@@ -89,19 +109,6 @@ test('a daily run is copied with a controller, and a friend takes it on and beat
   await expect(friend.locator('#over-title')).toHaveText('You beat it!');
   await expect(friend.locator('#results')).toContainText('To beat1,200');
   await expect(button(friend, 'Send it back')).toBeFocused();
-  await expect(button(friend, 'Calendar')).toBeVisible();
-
-  // Opened again, the day is practice.
-  await visit(friend, link.split('?')[1]!);
-  await expect(friend.locator('#challenge-note')).toContainText('this run is practice');
-  await stubCopy(friend);
-  await visit(friend, link.split('?')[1]!);
-  await pauseLoop(friend);
-  await button(friend, 'Take it on').click();
-  await setScore(friend, 1500);
-  await finishTimed(friend);
-  await button(friend, 'Send it back').click();
-  expect(await copied(friend)).toContain('1,500 points in practice');
   expect(errors).toEqual([]);
   expect(friendErrors).toEqual([]);
   await context.close();
@@ -146,28 +153,15 @@ test('a sprint challenge keeps its seed and target, won or lost', async ({ page 
   expect(errors).toEqual([]);
 });
 
-test('bad and early links land on the title; tomorrow’s tide can be taken on', async ({ page }) => {
+test('a link that cannot be read lands on the title', async ({ page }) => {
   const errors = watchErrors(page);
-  await setDate(page, '2027-01-31');
   const line = page.locator('.panel[data-screen="title"] .pim-line');
-  await visit(page, 'c=9-sprint-1-1');
-  expect(await screen(page)).toBe('title');
-  await expect(line).toHaveText('That link’s been in the water too long. I can’t read it.');
-  await visit(page, 'c=1-daily-39-500');
-  expect(await screen(page)).toBe('title');
-  await expect(line).toHaveText('That tide hasn’t come in yet.');
-
-  // Day 38 is 1 February, a month the calendar has not reached.
-  await visit(page, 'c=1-daily-38-500');
-  await button(page, 'Take it on').click();
-  await finishTimed(page);
-  expect(await page.evaluate(() => window.__pokerCrash.getSave().progress.daily['38'])).toMatchObject({ late: false });
-  await button(page, 'Calendar').click();
-  await expect(page.locator('#month-name')).toHaveText('February 2027');
-  await expect(page.getByRole('button', { name: /^February 1, Daily Tide 38, played/ })).toHaveAttribute('aria-pressed', 'true');
-  await button(page, 'Previous month').click();
-  await button(page, 'Next month').click();
-  await expect(page.locator('#month-name')).toHaveText('February 2027');
+  for (const link of ['c=9-sprint-1-1', 'c=1-daily-1-500']) {
+    await visit(page, link);
+    expect(await screen(page)).toBe('title');
+    await expect(line).toHaveText('That link’s been in the water too long. I can’t read it.');
+    expect(new globalThis.URL(page.url()).search).toBe('?debug&draw=60000');
+  }
   expect(errors).toEqual([]);
 });
 
@@ -243,6 +237,7 @@ test.describe('on a phone', () => {
     await finishTimed(page);
     await button(page, 'Share').tap();
     const { text } = (await shared(page))!;
+    expect(text).toMatch(/\nCan you beat it\? https:\/\/pokercrash\.com$/);
     await button(page, 'Copy text').tap();
     expect(await copied(page)).toBe(text);
 

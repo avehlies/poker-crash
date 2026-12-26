@@ -2,7 +2,7 @@
 import type { CalendarDay, DailyView } from '../ui/ui';
 import { formatTime } from '../ui/time';
 import { BEST_HAND_NAMES, type BestHand } from './bestHand';
-import { dateOfDay, isLate, monthDays, stepMonth, streaks, type DailyResult, type Month } from './daily';
+import { dateOfDay, monthDays, stepMonth, streaks, type DailyResult, type Month } from './daily';
 import type { DailyRun } from './save';
 import { formatScore } from './share';
 
@@ -54,15 +54,11 @@ export interface DailyPage {
   today: number;
   selected: number;
   month: Month;
-  /** The latest day open in the calendar: tomorrow, once a friend's link has opened it. */
-  last?: number;
   /** The unfinished run of the selected day. */
   run: DailyRun | null;
-  /** What to say of posting a run of the selected day, if one would be posted. */
-  notice?: string;
 }
 
-export function dailyView(results: Record<string, DailyResult>, { today, selected, month, last = today, run, notice = '' }: DailyPage): DailyView {
+export function dailyView(results: Record<string, DailyResult>, { today, selected, month, run }: DailyPage): DailyView {
   const result = results[selected];
   const { current, longest, played } = streaks(results, today);
   const { blanks, days } = monthDays(month.year, month.month);
@@ -72,7 +68,6 @@ export function dailyView(results: Record<string, DailyResult>, { today, selecte
     line: stateLine(result, run, selected < today),
     play: result ? 'Play again for practice' : run ? 'Resume' : selected < today ? 'Play this tide' : 'Play',
     share: !!result && result.score > 0,
-    notice: !result && !(run ? run.late : isLate(selected, today)) ? notice : '',
     stats: [
       ['Streak', current],
       ['Longest', longest],
@@ -80,11 +75,11 @@ export function dailyView(results: Record<string, DailyResult>, { today, selecte
     ],
     month: {
       name: new Date(month.year, month.month, 1, 12).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-      prev: stepMonth(month, -1, last) !== null,
-      next: stepMonth(month, 1, last) !== null,
+      prev: stepMonth(month, -1, today) !== null,
+      next: stepMonth(month, 1, today) !== null,
       blanks,
       days: days.map((day, i): CalendarDay => {
-        const open = day >= 1 && day <= last;
+        const open = day >= 1 && day <= today;
         const entry = open ? results[day] : undefined;
         const state = !open ? 'off' : !entry ? 'missed' : entry.late ? 'late' : 'played';
         const label = [new Date(month.year, month.month, i + 1, 12).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })];

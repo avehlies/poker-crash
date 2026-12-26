@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { dailyConfig, dailySeed } from '../src/app/daily';
 import { replayDaily } from '../src/app/dailyReplay';
-import { canPost, resultItems, scoresUrl, statusText, submitScore, type Outcome } from '../src/app/discord';
-import { defaultSettings, loadRun, migrate, saveRun } from '../src/app/save';
+import { canPost, postScore, scoresUrl, submitScore } from '../src/app/scorePost';
+import { loadRun, saveRun } from '../src/app/save';
 import { scoreSubmission } from '../src/app/scoreMessage';
 import { createSession, type Session } from '../src/app/session';
 import { hashState } from '../src/core';
@@ -61,19 +61,6 @@ describe('a resumed run', () => {
   });
 });
 
-describe('the settings', () => {
-  const settings = (stored: object) => migrate(JSON.stringify({ settings: stored })).settings;
-  it('post unless turned off', () => {
-    expect(defaultSettings()).toMatchObject({ discord: true });
-    expect(settings({ music: 30 })).toMatchObject({ music: 30, discord: true });
-    expect(settings({ discord: false })).toMatchObject({ discord: false });
-  });
-  it('keep a choice made when it was asked', () => {
-    expect(settings({ discord: 'off' })).toMatchObject({ discord: false });
-    for (const discord of ['on', 'ask', 1, null]) expect(settings({ discord })).toMatchObject({ discord: true });
-  });
-});
-
 describe('posting', () => {
   const submission = scoreSubmission(1, { ticks: 1, commands: [] });
   const answer =
@@ -93,19 +80,19 @@ describe('posting', () => {
     expect(JSON.parse(sent![1]!.body as string)).toEqual(submission);
   });
 
-  it.each<[number, Outcome]>([
-    [200, 'posted'],
-    [202, 'posted'],
-    [400, 'unchecked'],
-    [409, 'unchecked'],
-    [413, 'unchecked'],
-    [422, 'unchecked'],
-    [429, 'full'],
-    [403, 'turnedAway'],
-    [500, 'unreachable'],
-    [502, 'unreachable'],
-  ])('reads %i as %s', async (status, outcome) => {
-    expect(await submitScore('https://example.test', submission, answer(status))).toBe(outcome);
+  it.each<[number, boolean]>([
+    [200, true],
+    [202, true],
+    [400, true],
+    [409, true],
+    [413, true],
+    [422, true],
+    [429, true],
+    [403, true],
+    [500, false],
+    [502, false],
+  ])('is done after %i: %s', async (status, done) => {
+    expect(await submitScore('https://example.test', submission, answer(status))).toBe(done);
   });
 
   it('may try again after no answer, a slow one or a strange one', async () => {
@@ -113,35 +100,30 @@ describe('posting', () => {
     const offline = async () => {
       throw new TypeError('Failed to fetch');
     };
-    expect(await submitScore(url, submission, offline)).toBe('unreachable');
+    expect(await submitScore(url, submission, offline)).toBe(false);
     const never: typeof fetch = (_url, init) =>
       new Promise((_resolve, reject) => init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason)));
-    expect(await submitScore(url, submission, never, 10)).toBe('unreachable');
+    expect(await submitScore(url, submission, never, 10)).toBe(false);
     for (const body of ['<html>', '{}', 'null']) {
-      expect(await submitScore(url, submission, answer(200, body))).toBe('unreachable');
+      expect(await submitScore(url, submission, answer(200, body))).toBe(false);
     }
   });
 
-  it('says what happened', () => {
-    expect(statusText('posted')).toBe('Posted to Discord.');
-    expect(statusText('full')).toBe('Discord has had enough scores for today.');
+  it('tries again until it is done, then stops', async () => {
+    const answers = [503, 500, 202, 202];
+    let asked = 0;
+    const service: typeof fetch = async () => new Response('{"ok":true}', { status: answers[asked++]! });
+    await postScore('https://example.test', submission, service, [1, 1, 1]);
+    expect(asked).toBe(3);
+    asked = 0;
+    await postScore('https://example.test', submission, async () => new Response('', { status: (asked++, 503) }), [1, 1]);
+    expect(asked).toBe(3);
   });
 
   it('is only for the counted run, played on time', () => {
     expect([canPost(true, false), canPost(true, true), canPost(false, false), canPost(false, true)]).toEqual([
       true, false, false, false,
     ]);
-  });
-
-  it('offers a retry after the sharing buttons, never first', () => {
-    const items = [{ action: 'share', label: 'Share' }, { action: 'copy', label: 'Copy text' }, { action: 'quit', label: 'Title' }];
-    const labels = (list = items) => resultItems(list, 'unreachable').map((i) => i.label);
-    expect(labels()).toEqual(['Share', 'Copy text', 'Try again', 'Title']);
-    expect(labels([{ action: 'restart', label: 'Try again' }, ...items])).toEqual(['Try again', 'Share', 'Copy text', 'Post again', 'Title']);
-    expect(labels([items[2]!])).toEqual(['Title', 'Try again']);
-    for (const status of ['posting', 'posted', 'full', 'unchecked', 'turnedAway'] as const) {
-      expect(resultItems(items, status)).toBe(items);
-    }
   });
 
   it('takes only a web address', () => {

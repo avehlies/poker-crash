@@ -23,8 +23,6 @@ export interface Settings {
   /** Which hand the on-screen buttons favour. */
   hand: 'right' | 'left';
   vibration: boolean;
-  /** Counted Daily Tide runs are posted, in builds that post at all. */
-  discord: boolean;
 }
 
 export interface Progress {
@@ -53,7 +51,6 @@ export const defaultSettings = (): Settings => ({
   highContrast: false,
   hand: 'right',
   vibration: true,
-  discord: true,
 });
 
 export const defaultProgress = (): Progress => ({
@@ -121,8 +118,6 @@ export function migrate(stored: string | null, legacyBest: string | null = null)
       highContrast: flag(s.highContrast, d.highContrast),
       hand: oneOf(s.hand, ['right', 'left'], d.hand),
       vibration: flag(s.vibration, d.vibration),
-      // Once one of 'ask', 'on' and 'off'.
-      discord: s.discord === 'off' ? false : flag(s.discord, d.discord),
     },
     progress: {
       bestEndless: score(p.bestEndless) || (stored === null ? score(Number(legacyBest)) : 0),

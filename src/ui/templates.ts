@@ -124,7 +124,6 @@ export const PAGE = `
        ${button('toggle-muted', '')}${button('toggle-reducedMotion', '')}
        ${button('toggle-highContrast', '')}${button('toggle-hand', '')}
        ${button('toggle-vibration', '')}${button('fullscreen', 'Fullscreen')}
-       ${button('discord-setting', '', ' hidden')}
        ${button('reset-progress', 'Reset progress')}${button('back', 'Back')}
      </div>`,
   )}
@@ -142,7 +141,6 @@ export const PAGE = `
        <h2 id="daily-title"></h2>
        <p id="daily-date"></p>
        <p id="daily-state" aria-live="polite"></p>
-       <p class="post-notice" id="daily-post" hidden></p>
        <div class="daily-actions">
          ${button('daily-play', 'Play', ' id="daily-play" class="lead"')}${button('daily-share', 'Share', ' id="daily-share" hidden')}${button('daily-copy', 'Copy text', ' id="daily-copy" hidden')}
        </div>
@@ -165,7 +163,6 @@ export const PAGE = `
     `<h2 id="over-title"></h2>
      ${keeper('over')}
      <dl class="results" id="results"></dl>
-     <p id="post-status" role="status" aria-live="polite"></p>
      <div class="menu" id="over-menu"></div>
      <div class="shared"></div>`,
   )}
@@ -177,8 +174,6 @@ export const PAGE = `
      <p id="challenge-what"></p>
      <dl class="results challenge-score"><div class="stat"><dt>Score to beat</dt><dd id="challenge-target"></dd></div></dl>
      <p id="challenge-rule"></p>
-     <p id="challenge-note"></p>
-     <p class="post-notice" id="challenge-post" hidden></p>
      <div class="menu">
        ${button('challenge-play', 'Take it on', ' id="challenge-play" class="lead"')}
        ${button('howto', 'How to play')}${button('quit', 'Title')}

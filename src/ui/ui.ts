@@ -24,10 +24,6 @@ export interface ChallengeView {
   what: string;
   target: string;
   rule: string;
-  note: string;
-  /** That the run will be posted to Discord; empty if it won't. */
-  notice: string;
-  play: string;
 }
 
 export interface MenuItem {
@@ -73,8 +69,6 @@ export interface DailyView {
   play: string;
   /** There is a counted score to share. */
   share: boolean;
-  /** That the run will be posted to Discord; empty if it won't. */
-  notice: string;
   stats: [string, number][];
   month: { name: string; prev: boolean; next: boolean; blanks: number; days: CalendarDay[] };
 }
@@ -364,15 +358,10 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       announce.textContent = 'Couldn’t copy. The text to share is shown: copy this.';
     },
 
-    challenge({ what, target, rule, note, notice, play }: ChallengeView) {
-      setText('#challenge-post', notice);
-      find('#challenge-post').hidden = !notice;
+    challenge({ what, target, rule }: ChallengeView) {
       setText('#challenge-what', what);
       setText('#challenge-target', target);
       setText('#challenge-rule', rule);
-      setText('#challenge-note', note);
-      find('#challenge-note').hidden = !note;
-      setText('#challenge-play', play);
     },
 
     hud({ score, level, chain, best, target }: Hud) {
@@ -395,7 +384,7 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       setText('#last-hand', text);
     },
 
-    settings(settings: Settings, fullscreen: boolean, discord: boolean) {
+    settings(settings: Settings, fullscreen: boolean) {
       for (const input of root.querySelectorAll<HTMLInputElement>('input[data-setting]')) {
         input.value = String(settings[input.dataset.setting as 'music' | 'effects']);
       }
@@ -408,8 +397,6 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       label('hand', `Buttons: ${settings.hand}-handed`);
       label('vibration', `Vibration: ${onOff(settings.vibration)}`);
       find('[data-action="fullscreen"]').hidden = !fullscreen;
-      find('[data-action="discord-setting"]').hidden = !discord;
-      find('[data-action="discord-setting"]').textContent = `Daily scores to Discord: ${onOff(settings.discord)}`;
       root.dataset.hand = settings.hand;
       root.toggleAttribute('data-still', settings.reducedMotion === 'on');
     },
@@ -446,11 +433,9 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
     },
 
     /** `sheet` adds a copy button beside Share, which then opens the share sheet. */
-    daily({ title, date, line, play, share, notice, stats, month }: DailyView, sheet: boolean) {
+    daily({ title, date, line, play, share, stats, month }: DailyView, sheet: boolean) {
       find('#daily-share').hidden = !share;
       find('#daily-copy').hidden = !share || !sheet;
-      setText('#daily-post', notice);
-      find('#daily-post').hidden = !notice;
       setText('#daily-title', title);
       setText('#daily-date', date);
       setText('#daily-state', line);
@@ -484,27 +469,8 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       setText('#over-title', title);
       find('#results').replaceChildren(...statBoxes(stats));
       buttons(find('#over-menu'), list);
-      // Not through setText: the element is emptied here behind its back.
-      find('#post-status').textContent = '';
       setPim(mood, line);
       announce.textContent = text;
-    },
-
-    /** Redraws the results menu if it has changed, leaving the focus where it was. */
-    resultMenu(list: MenuItem[]) {
-      const menu = find('#over-menu');
-      const shown = [...menu.children] as HTMLElement[];
-      const same = (b: HTMLElement, i: number) => b.dataset.action === list[i]?.action && b.textContent === list[i]?.label;
-      if (shown.length === list.length && shown.every(same)) return;
-      const held = shown.find((b) => b === document.activeElement)?.dataset.action;
-      buttons(menu, list);
-      if (held) menu.querySelector<HTMLElement>(`[data-action="${held}"]`)?.focus({ preventScroll: true });
-    },
-
-    /** What became of posting the run; a live region, so changes are announced. */
-    postStatus(text: string) {
-      const element = find('#post-status');
-      if (element.textContent !== text) element.textContent = text;
     },
 
     clearAnnouncement() {

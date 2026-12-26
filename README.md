@@ -36,7 +36,7 @@ which opens it, and **Copy text**; elsewhere **Share** copies.
 Poker Crash 🌊 Daily Tide #12
 💧🐟🐬🐳🐟🐬
 4,200 points · full house · 3-chain · 5-day streak
-Can you beat it? <link>
+Can you beat it? https://pokercrash.com
 ```
 
 The creatures are the run in six half-minute stretches, by the points scored in
@@ -44,10 +44,10 @@ each: 💧 none, 🐚 under 1,000, 🐟 from 1,000, 🐬 from 2,500, 🐳 from 5
 tide won, the line ends in 🏖️ at the stretch where it did. Endless has no such
 line, and the streak (two days or more) is only given for today's tide.
 
-The link is the address the game is served from plus
-`?c=1-<mode>-<day or seed>-<score>`, such as `?c=1-daily-12-18450`. Opening it
-offers the same tiles and the score to beat. A Daily Tide link may be a day
-ahead, for friends further east.
+A Daily Tide text always ends in `https://pokercrash.com`: everyone there gets
+the day's tiles. A Sprint or Endless text ends in a challenge link, the address
+the game is served from plus `?c=1-<mode>-<seed>-<score>`, such as
+`?c=1-sprint-4242-18450`. Opening it offers the same tiles and the score to beat.
 
 It is all on the honor system: there is no server, nothing is verified, and the
 score to beat is whatever the link says.
@@ -56,9 +56,8 @@ score to beat is whatever the link says.
 
 A build given `VITE_SCORES_URL` (the address of the score service in
 `services/intake`) posts the counted, on-time run of each Daily Tide to a Discord
-channel by itself, with no name. The Daily Tide screen (and a friend's Daily Tide link)
-says so before the run, and Settings turns it off. Without the variable the game
-has no trace of it.
+channel in the background, with no name. Nothing in the game mentions it.
+Without the variable nothing is sent.
 
 ## Run
 

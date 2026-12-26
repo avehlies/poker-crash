@@ -70,7 +70,7 @@ export function recordDaily(
 
 /**
  * Streaks are of consecutive days played on time. Today may still be open, and
- * tomorrow may already be played (a friend's link from further east).
+ * tomorrow may already be played (the local date moved back, as on a flight west).
  */
 export function streaks(results: Record<string, DailyResult>, today: number) {
   const onTime = new Set(Object.keys(results).filter((day) => !results[day]!.late).map(Number));

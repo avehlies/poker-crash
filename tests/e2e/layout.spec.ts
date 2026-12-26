@@ -60,8 +60,7 @@ for (const [width, height] of SIZES) {
 
     test('a challenge and its results fit without scrolling', async ({ page }) => {
       const errors = watchErrors(page);
-      await setDate(page, '2027-01-27');
-      await page.goto(`${URL}&c=1-daily-33-12500`);
+      await page.goto(`${URL}&c=1-sprint-4242-12500`);
       await page.waitForFunction(() => !!window.__pokerCrash);
       const check = async (where: string) => {
         expect(await overflow(page), where).toEqual([]);

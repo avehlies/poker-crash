@@ -35,7 +35,7 @@ export default defineConfig({
   ],
   webServer: [
     site(4173, 'dist', ''),
-    // Only discord.spec.ts uses this one. Its address is never reached: the tests answer for it.
-    site(4174, 'node_modules/.cache/discord-site', 'https://scores.example.test/daily-scores'),
+    // Only scorePost.spec.ts uses this one. Its address is never reached: the tests answer for it.
+    site(4174, 'node_modules/.cache/scores-site', 'https://scores.example.test/daily-scores'),
   ],
 });

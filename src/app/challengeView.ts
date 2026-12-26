@@ -1,20 +1,13 @@
 /** The words of a friend's challenge. Pure. */
 import type { PimMood } from '../ui/pim';
 import type { ChallengeView } from '../ui/ui';
-import { challengeName, formatScore, type Challenge } from './share';
+import { formatScore, MODE_NAMES, type Challenge } from './share';
 
-/** A day ahead is a friend further east; more than that is not a real link. */
-export const tooFarAhead = (challenge: Challenge, today: number) => challenge.mode === 'daily' && challenge.day > today + 1;
-
-/** `played`, `waiting` and `notice` (about posting) are about the challenge's Daily Tide. */
-export function challengeView(challenge: Challenge, played: boolean, waiting: boolean, notice = ''): ChallengeView {
+export function challengeView(challenge: Challenge): ChallengeView {
   return {
-    what: challengeName(challenge),
+    what: MODE_NAMES[challenge.mode],
     target: formatScore(challenge.score),
     rule: challenge.mode === 'endless' ? 'Same tiles, same tide.' : 'Same tiles, same tide. Three minutes.',
-    note: played ? 'You’ve played this one, so this run is practice.' : '',
-    notice: played ? '' : notice,
-    play: waiting && !played ? 'Resume your run' : 'Take it on',
   };
 }
 
