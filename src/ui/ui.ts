@@ -1,4 +1,3 @@
-import { nickname } from '../app/nickname';
 import type { Settings } from '../app/save';
 import type { Device, Direction } from '../input/types';
 import { RANK_NAMES, SUIT_NAMES } from '../render/palette';
@@ -9,7 +8,7 @@ import { PIM_LINES, pimSvg, type PimMood } from './pim';
 import { PAGE, SWELL_COSTS } from './templates';
 import { formatTime } from './time';
 
-export type Screen = 'title' | 'howto' | 'settings' | 'confirm' | 'puzzles' | 'daily' | 'challenge' | 'discord' | 'playing' | 'paused' | 'over';
+export type Screen = 'title' | 'howto' | 'settings' | 'confirm' | 'puzzles' | 'daily' | 'challenge' | 'playing' | 'paused' | 'over';
 
 export interface Hud {
   score: number;
@@ -25,8 +24,6 @@ export interface ChallengeView {
   what: string;
   target: string;
   rule: string;
-  note: string;
-  play: string;
 }
 
 export interface MenuItem {
@@ -226,12 +223,6 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
     holder.scrollIntoView({ block: 'nearest' });
   }
 
-  /** The nickname offered, and the button that agrees to it. */
-  function discordName(run: boolean, name: string) {
-    setText('#discord-nick', name);
-    setText('#discord-agree', `${run ? 'Post' : 'Turn on'} as ${name}`);
-  }
-
   setPim('idle');
   setSwell(0);
 
@@ -344,7 +335,7 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
     clearShare,
 
     copied() {
-      const message = 'Copied. Paste it to a friend.';
+      const message = 'Copied! Paste it in a text or Slack.';
       shareNote(message);
       announce.textContent = message;
     },
@@ -367,13 +358,10 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       announce.textContent = 'Couldn’t copy. The text to share is shown: copy this.';
     },
 
-    challenge({ what, target, rule, note, play }: ChallengeView) {
+    challenge({ what, target, rule }: ChallengeView) {
       setText('#challenge-what', what);
       setText('#challenge-target', target);
       setText('#challenge-rule', rule);
-      setText('#challenge-note', note);
-      find('#challenge-note').hidden = !note;
-      setText('#challenge-play', play);
     },
 
     hud({ score, level, chain, best, target }: Hud) {
@@ -396,7 +384,7 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       setText('#last-hand', text);
     },
 
-    settings(settings: Settings, fullscreen: boolean, discord: boolean) {
+    settings(settings: Settings, fullscreen: boolean) {
       for (const input of root.querySelectorAll<HTMLInputElement>('input[data-setting]')) {
         input.value = String(settings[input.dataset.setting as 'music' | 'effects']);
       }
@@ -409,11 +397,6 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       label('hand', `Buttons: ${settings.hand}-handed`);
       label('vibration', `Vibration: ${onOff(settings.vibration)}`);
       find('[data-action="fullscreen"]').hidden = !fullscreen;
-      const { nickname: id } = settings;
-      const posting = settings.discord === 'on' && id !== null;
-      find('[data-action="discord-setting"]').hidden = !discord;
-      find('[data-action="discord-setting"]').textContent =
-        `Daily scores to Discord: ${posting ? `on as ${nickname(id)}` : 'off'}`;
       root.dataset.hand = settings.hand;
       root.toggleAttribute('data-still', settings.reducedMotion === 'on');
     },
@@ -449,8 +432,10 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       setText('#daily-line', line);
     },
 
-    daily({ title, date, line, play, share, stats, month }: DailyView) {
+    /** `sheet` adds a copy button beside Share, which then opens the share sheet. */
+    daily({ title, date, line, play, share, stats, month }: DailyView, sheet: boolean) {
       find('#daily-share').hidden = !share;
+      find('#daily-copy').hidden = !share || !sheet;
       setText('#daily-title', title);
       setText('#daily-date', date);
       setText('#daily-state', line);
@@ -484,48 +469,9 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       setText('#over-title', title);
       find('#results').replaceChildren(...statBoxes(stats));
       buttons(find('#over-menu'), list);
-      // Not through setText: the element is emptied here behind its back.
-      find('#post-status').textContent = '';
       setPim(mood, line);
       announce.textContent = text;
     },
-
-    /** Redraws the results menu if it has changed, leaving the focus where it was. */
-    resultMenu(list: MenuItem[]) {
-      const menu = find('#over-menu');
-      const shown = [...menu.children] as HTMLElement[];
-      const same = (b: HTMLElement, i: number) => b.dataset.action === list[i]?.action && b.textContent === list[i]?.label;
-      if (shown.length === list.length && shown.every(same)) return;
-      const held = shown.find((b) => b === document.activeElement)?.dataset.action;
-      buttons(menu, list);
-      if (held) menu.querySelector<HTMLElement>(`[data-action="${held}"]`)?.focus({ preventScroll: true });
-    },
-
-    /** What became of posting the run; a live region, so changes are announced. */
-    postStatus(text: string) {
-      const element = find('#post-status');
-      if (element.textContent !== text) element.textContent = text;
-    },
-
-    /** The question before anything is posted: about the run just finished, or about all to come. */
-    discordQuestion(run: boolean, name: string) {
-      setText('#discord-title', run ? 'Post to Discord?' : 'Post daily scores to Discord?');
-      setText(
-        '#discord-what',
-        `${run ? 'Your score' : 'After each day’s first run, played on time, your score'}, best hand and best chain ${
-          run ? 'will be' : 'are'
-        } shown publicly in the Poker Crash Discord channel, under this name:`,
-      );
-      setText(
-        '#discord-terms',
-        run
-          ? 'The moves of your run are sent along so the score can be checked. Later daily scores will post by themselves until you turn this off in Settings.'
-          : 'The moves of each run are sent along so the score can be checked. Scores post by themselves until you turn this off here.',
-      );
-      discordName(run, name);
-    },
-
-    discordName,
 
     clearAnnouncement() {
       announce.textContent = '';

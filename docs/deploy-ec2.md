@@ -17,7 +17,7 @@ player ──► Cloudflare (DNS, TLS, proxy; free)
    Traefik ingress ──► web ×2 (nginx serving the game)
 
 player ──► API Gateway ──► intake Lambda ──► SNS ──► SQS ──► Discord Lambda ──► Discord
-           (a finished Daily Tide, if the player agreed to post it)
+           (a finished Daily Tide)
 ```
 
 | Path | What |
@@ -214,11 +214,11 @@ The game can post Daily Tide scores to a Discord channel. To set that up:
 
    ```sh
    aws sns publish --region us-east-2 --topic-arn "$(terraform output -raw daily_scores_topic_arn)" \
-     --message '{"event_type":"daily.finished","day":1,"name":"Salty Otter","score":4200,"time_up":true,"seconds":180}'
+     --message '{"event_type":"daily.finished","day":1,"score":4200,"time_up":true,"seconds":180}'
    ```
 
 To leave the feature out instead, delete the variable that step 5 set. The game
-then has no trace of it:
+then sends nothing:
 
 ```sh
 gh variable delete SCORES_URL --repo avehlies/poker-crash --env production
@@ -259,10 +259,9 @@ gh workflow run deploy.yml --repo avehlies/poker-crash --ref v1.0.0
 
 ## Discord scores
 
-After a player's first finished run of the day's tide, the results offer **Post to
-Discord**. Nothing is sent until they agree. From then on their daily score posts by
-itself, under a nickname from the game such as "Salty Otter", until they turn it off
-in Settings. Practice runs and tides played late are never posted.
+A player's first finished run of the day's tide posts by itself: the score, best hand
+and longest chain, with no name. Nothing in the game mentions it, and players can't
+turn it off. Practice runs and tides played late are never posted.
 
 The browser sends the player's moves, not a score. The intake Lambda replays them on
 that day's tiles and works out the score itself. It also limits what it accepts:
@@ -283,7 +282,7 @@ DynamoDB deletes a few days later.
 address is built into the game.
 
 **Hosting somewhere else:** only `https://pokercrash.com` may post scores. A copy
-built without `VITE_SCORES_URL`, as the Compose files do, doesn't offer it.
+built without `VITE_SCORES_URL`, as the Compose files do, sends nothing.
 
 **Too much traffic:** the limits keep a nonstop flood to roughly $25 a month (an
 estimate), and the budget alert would email you. To shut the intake at once:
@@ -344,17 +343,17 @@ starting, or a Spot server may be stopped. Check its state in the EC2 console.
 which is normal before the first deploy. Afterwards, run
 `poker-crash-deploy secrets` on the server as root.
 
-**Scores don't reach Discord.** If the game says "Posted" but nothing appears, the
-webhook is probably missing or wrong. Read the log, then store the URL again as in
-[step 6](#6-discord-webhook). A new URL can take a while to be noticed, as the Lambda
-remembers the old one until it restarts.
+**Scores don't reach Discord.** The webhook is probably missing or wrong. Read the
+log, then store the URL again as in [step 6](#6-discord-webhook). A new URL can take a
+while to be noticed, as the Lambda remembers the old one until it restarts.
 
 ```sh
 aws logs tail /aws/lambda/poker-crash-daily-scores --region us-east-2 --since 1h
 ```
 
-If the game says the score couldn't be checked, the intake is older or newer than
-the game. Build and apply it again.
+If that log shows nothing, look at the `/daily-scores` request in the browser's
+developer tools. A 422 answer means the intake is older or newer than the game, so
+build and apply it again.
 
 **The site shows 404 or 503.** Nothing is deployed, or the pods are not ready.
 Look at the pods as shown above. If k3s itself is missing, read

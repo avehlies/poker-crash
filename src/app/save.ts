@@ -3,7 +3,7 @@ import { RANK_COUNT, ROW_UNITS, SUIT_COUNT, type GameState } from '../core';
 import { BEST_HANDS, type BestHand } from './bestHand';
 import { dailyConfig, type DailyResult } from './daily';
 import { parseInputs, type DailyInputs } from './dailyReplay';
-import { isNicknameId } from './nickname';
+import { STRETCHES } from './share';
 
 export const SAVE_KEY = 'pokerCrash.save';
 export const SAVE_VERSION = 1;
@@ -11,9 +11,6 @@ export const SAVE_VERSION = 1;
 const LEGACY_BEST_KEY = 'pokerCrash.best';
 
 export type MotionSetting = 'system' | 'on' | 'off';
-
-/** Whether finished Daily Tide runs are posted. 'ask' until the player has chosen. */
-export type DiscordSetting = 'ask' | 'on' | 'off';
 
 export interface Settings {
   /** 0..100 */
@@ -26,9 +23,6 @@ export interface Settings {
   /** Which hand the on-screen buttons favour. */
   hand: 'right' | 'left';
   vibration: boolean;
-  discord: DiscordSetting;
-  /** The id of the name scores are posted under. */
-  nickname: number | null;
 }
 
 export interface Progress {
@@ -57,8 +51,6 @@ export const defaultSettings = (): Settings => ({
   highContrast: false,
   hand: 'right',
   vibration: true,
-  discord: 'ask',
-  nickname: null,
 });
 
 export const defaultProgress = (): Progress => ({
@@ -81,12 +73,17 @@ const score = (value: unknown) => (typeof value === 'number' && Number.isFinite(
 
 const whole = (value: unknown) => Math.floor(score(value));
 
+const isStretches = (value: unknown, min: number): value is number[] =>
+  Array.isArray(value) && value.length >= min && value.length <= STRETCHES && value.every((n) => Number.isSafeInteger(n) && n >= 0);
+
 function dailyResults(value: unknown): Record<string, DailyResult> {
   const results: Record<string, DailyResult> = {};
   for (const [day, entry] of Object.entries(record(value))) {
     if (!/^[1-9]\d{0,5}$/.test(day) || record(entry) !== entry) continue;
     const r = record(entry);
+    const stretches = isStretches(r.stretches, 0) ? r.stretches : undefined;
     results[day] = {
+      ...(stretches && { stretches }),
       score: whole(r.score),
       best: Math.max(whole(r.best), whole(r.score)),
       chain: Math.max(1, whole(r.chain)),
@@ -111,8 +108,6 @@ export function migrate(stored: string | null, legacyBest: string | null = null)
   const s = record(data.settings);
   const p = record(data.progress);
   const d = defaultSettings();
-  const nickname = isNicknameId(s.nickname) ? s.nickname : null;
-  const discord = oneOf(s.discord, ['ask', 'on', 'off'], d.discord);
   return {
     version: SAVE_VERSION,
     settings: {
@@ -123,9 +118,6 @@ export function migrate(stored: string | null, legacyBest: string | null = null)
       highContrast: flag(s.highContrast, d.highContrast),
       hand: oneOf(s.hand, ['right', 'left'], d.hand),
       vibration: flag(s.vibration, d.vibration),
-      // Never on without a name to post under.
-      discord: discord === 'on' && nickname === null ? 'ask' : discord,
-      nickname,
     },
     progress: {
       bestEndless: score(p.bestEndless) || (stored === null ? score(Number(legacyBest)) : 0),
@@ -171,7 +163,7 @@ export function writeSave(save: Save, store: Store | null = browserStore()): voi
 
 const RUNS_KEY = 'pokerCrash.dailyRuns';
 /** Bump when GameState or the dealing rules change: older runs are dropped. */
-const RUN_VERSION = 2;
+const RUN_VERSION = 3;
 const RUNS_KEPT = 3;
 
 /** A run so far: the board, and the inputs that replay it from the start. */
@@ -179,6 +171,8 @@ export interface DailyRun extends DailyInputs {
   state: GameState;
   bestChain: number;
   bestHand: BestHand | null;
+  /** Points scored in each stretch so far. */
+  stretches: number[];
   /** The run was not begun on its own day. */
   late: boolean;
 }
@@ -248,14 +242,14 @@ function writeRuns(runs: unknown[], store: Store | null): void {
 export function loadRun(day: number, store: Store | null = browserStore()): DailyRun | null {
   const run = storedRuns(store).find((r) => r.day === day);
   if (!run || run.version !== RUN_VERSION || !isDailyState(run.state)) return null;
-  const { state, bestChain, bestHand, late } = run;
-  if (!natural(bestChain, 1) || typeof late !== 'boolean') return null;
+  const { state, bestChain, bestHand, stretches, late } = run;
+  if (!natural(bestChain, 1) || typeof late !== 'boolean' || !isStretches(stretches, STRETCHES)) return null;
   if (bestHand !== null && !BEST_HANDS.includes(bestHand as BestHand)) return null;
   // A run paused before its first tick has no inputs, which parseInputs does not take.
   const unplayed = run.ticks === 0 && Array.isArray(run.commands) && run.commands.length === 0;
   const inputs = unplayed ? { ticks: 0, commands: [] } : parseInputs(run);
   if (!inputs || inputs.ticks !== state.tick) return null;
-  return { state, ...inputs, bestChain: bestChain as number, bestHand: bestHand as BestHand | null, late };
+  return { state, ...inputs, bestChain: bestChain as number, bestHand: bestHand as BestHand | null, stretches, late };
 }
 
 export function saveRun(day: number, run: DailyRun, store: Store | null = browserStore()): void {

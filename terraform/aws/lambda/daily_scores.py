@@ -3,7 +3,7 @@
 Stdlib + boto3 only (boto3 ships in the Lambda runtime), so there is no build step.
 
 Event schema contract: the messages are produced by the score intake (services/intake/handler.ts) as JSON:
-  daily.finished: occurred_at, day (int), name (a nickname from a fixed list), score (int), hand (the best hand's
+  daily.finished: occurred_at, day (int), score (int), hand (the best hand's
                   name), chain (int), time_up (false when the tide won), seconds (whole seconds played)
 hand is omitted when no hand was made, chain when it is below 2. Unknown event types are ignored (logged, not
 posted). format_message must be kept in sync with this schema.
@@ -37,8 +37,7 @@ def format_message(event: dict) -> str | None:
     if event.get("event_type") != "daily.finished":
         log.info("ignoring event_type %r", event.get("event_type"))
         return None
-    name = escape_markdown(str(event["name"]))
-    text = f"🌊 **{name}** scored **{int(event['score']):,}** in Daily Tide #{int(event['day'])}"
+    text = f"🌊 **{int(event['score']):,}** points in Daily Tide #{int(event['day'])}"
     if event.get("hand"):
         text += f" · best hand: {escape_markdown(str(event['hand']))}"
     if event.get("chain"):

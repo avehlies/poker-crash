@@ -8,7 +8,7 @@ afterEach(() => void vi.unstubAllEnvs());
 
 /** A short run: the tide wins. */
 const session = playDaily(1, 5, () => true);
-const submission = (changes: object = {}) => ({ ...scoreSubmission(1, 0, session.replay), ...changes });
+const submission = (changes: object = {}) => ({ ...scoreSubmission(1, session.replay), ...changes });
 const score = session.state.score;
 
 function setup(limits = LIMITS) {
@@ -73,7 +73,6 @@ describe('score intake', () => {
         event_type: 'daily.finished',
         occurred_at: '2026-12-26T12:00:00.000Z',
         day: 1,
-        name: 'Salty Otter',
         score,
         ...(run.hand ? { hand: expect.any(String) } : {}),
         ...(run.chain > 1 ? { chain: run.chain } : {}),
@@ -95,7 +94,6 @@ describe('score intake', () => {
     expect(await t.post(submission({ v: 2 }))).toEqual([400, no('bad_version')]);
     expect(await t.post(submission({ day: 0 }))).toEqual([400, no('bad_day')]);
     expect(await t.post(submission({ day: '1' }))).toEqual([400, no('bad_day')]);
-    expect(await t.post(submission({ name: 'me' }))).toEqual([400, no('bad_name')]);
     expect(await t.post(submission({ ticks: 0 }))).toEqual([400, no('bad_inputs')]);
     expect(await t.post(submission({ day: 9 }))).toEqual([409, no('wrong_day')]);
     expect(t.calls).toEqual([]);
@@ -127,13 +125,13 @@ describe('score intake', () => {
     expect((await t.post(submission(), '2001:db8:0:1::2'))[0]).toBe(200);
   });
 
-  it('posts a run once, under one name, however it is written', async () => {
+  it('posts a run once, however it is written', async () => {
     const t = setup();
     const full = playDaily(1, 8);
-    const sent = scoreSubmission(1, 0, full.replay);
+    const sent = scoreSubmission(1, full.replay);
     const first = { ok: true, score: full.state.score };
     expect(await t.post(sent)).toEqual([202, first]);
-    expect(await t.post({ ...sent, name: 5 })).toEqual([200, first]);
+    expect(await t.post({ ...sent, extra: 5 })).toEqual([200, first]);
     const reordered = sent.commands.map(({ tick, commands }) => ({ commands, tick }));
     expect(await t.post({ ...sent, commands: reordered }, '198.51.100.1')).toEqual([200, first]);
     // Commands after time up do nothing, so they do not make it a new run.

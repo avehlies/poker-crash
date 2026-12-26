@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bestHandOf } from '../src/app/bestHand';
 import { currentDay, dailySeed, dailyTheme, dateOfDay, dayNumber, isLate, monthDays, recordDaily, stepMonth, streaks } from '../src/app/daily';
 import type { DailyResult } from '../src/app/daily';
-import { challengeUrl, readChallenge, shareText, type Challenge } from '../src/app/share';
+import { challengeUrl, readChallenge, shareText, SITE_URL, stretchLine, type Challenge } from '../src/app/share';
+import { migrate } from '../src/app/save';
+import { playDaily } from './dailyBot';
 import type { MatchedHand } from '../src/core';
 
 afterEach(() => void vi.unstubAllEnvs());
@@ -84,7 +86,6 @@ describe('sharing', () => {
   const base = 'https://example.test/poker-crash/?seed=4#x';
   it('round-trips links', () => {
     const challenges: Challenge[] = [
-      { mode: 'daily', day: 12, score: 18450 },
       { mode: 'sprint', seed: 0xffffffff, score: 0 },
       { mode: 'endless', seed: 0, score: 999999999 },
     ];
@@ -97,20 +98,61 @@ describe('sharing', () => {
   it('rejects the rest', () => {
     expect(readChallenge('')).toBeNull();
     expect(readChallenge('?seed=1')).toBeNull();
-    const bad = ['', 'x', '2-daily-1-5', '1-puzzle-1-5', '1-daily-0-5', '1-daily-100001-5', '1-daily-1', '1-daily-1-5-6',
-      '1-daily--1-5', '1-daily-1-1e3', '1-daily-1-1000000000', '1-sprint-4294967296-5', '1-sprint-1-5%20', 'a1-daily-1-5'];
+    const bad = ['', 'x', '2-sprint-1-5', '1-puzzle-1-5', '1-daily-1-5', '1-sprint-1', '1-sprint-1-5-6', '1-sprint--1-5',
+      '1-sprint-1-1e3', '1-sprint-1-1000000000', '1-sprint-4294967296-5', '1-sprint-1-5%20', 'a1-sprint-1-5'];
     for (const c of bad) expect(readChallenge(`?c=${c}`), c).toBe('unknown');
   });
   it('writes the text exactly', () => {
-    expect(shareText({ mode: 'daily', day: 12, score: 18450 }, { hand: 'fullHouse', chain: 4 }, 'URL')).toBe(
-      'Poker Crash · Daily Tide #12\n🌊 18,450 · best hand: full house · 4-chain\nCan you beat it? URL',
+    const stretches = [0, 1000, 2500, 5000, 999, 2499];
+    // The daily text names the site, whatever address served the game.
+    expect(SITE_URL).toBe('https://pokercrash.com');
+    expect(shareText({ mode: 'daily', day: 12, score: 4200 }, { hand: 'fullHouse', chain: 3, stretches, streak: 5 }, base)).toBe(
+      'Poker Crash 🌊 Daily Tide #12\n💧🐟🐬🐳🐚🐟\n4,200 points · full house · 3-chain · 5-day streak\nCan you beat it? https://pokercrash.com',
     );
-    expect(shareText({ mode: 'daily', day: 1, score: 900 }, { hand: null, chain: 1, practice: true }, 'URL')).toContain('🌊 900 in practice\n');
-    expect(shareText({ mode: 'sprint', seed: 1, score: 0 }, { hand: null, chain: 1 }, 'URL')).toBe(
-      'Poker Crash · Sprint\n🌊 0\nSame tiles, your turn. Can you beat it? URL',
+    // No emoji line for a result without stretches, no streak of one.
+    expect(shareText({ mode: 'daily', day: 1, score: 900 }, { hand: null, chain: 1, streak: 1 }, base)).toBe(
+      'Poker Crash 🌊 Daily Tide #1\n900 points\nCan you beat it? https://pokercrash.com',
     );
-    expect(shareText({ mode: 'endless', seed: 1, score: 7 }, { hand: 'three', chain: 2 }, 'URL')).toContain(
-      'Poker Crash · Endless\n🌊 7 · best hand: three of a kind · 2-chain\n',
+    const link = 'Same tiles, your turn. Can you beat it? https://example.test/poker-crash/?c=1';
+    expect(shareText({ mode: 'sprint', seed: 1, score: 0 }, { hand: null, chain: 1, stretches: [0, 0] }, base)).toBe(
+      `Poker Crash 🌊 Sprint\n💧💧🏖️\n0 points\n${link}-sprint-1-0`,
     );
+    expect(shareText({ mode: 'endless', seed: 1, score: 7 }, { hand: 'three', chain: 2, stretches }, base)).toBe(
+      `Poker Crash 🌊 Endless\n7 points · three of a kind · 2-chain\n${link}-endless-1-7`,
+    );
+  });
+  it('shows each stretch by its points, and where the tide won', () => {
+    expect(stretchLine([1, 999, 1000, 4999, 5000, 0])).toBe('🐚🐚🐟🐬🐳💧');
+    expect(stretchLine([])).toBe('🏖️');
+    expect(stretchLine([0, 0, 0, 0, 0])).toBe('💧💧💧💧💧🏖️');
+  });
+});
+
+describe('stretches', () => {
+  it('add up to the score of a run that lasts', () => {
+    const { stretches, survived, state } = playDaily(2, 15);
+    expect(state.finished).toBe('time');
+    expect(survived).toEqual(stretches);
+    expect(stretches).toHaveLength(6);
+    expect(stretches.reduce((a, b) => a + b)).toBe(state.score);
+  });
+  it('stop where the tide won', () => {
+    const { survived, state } = playDaily(3, 5, () => true);
+    expect(state.finished).toBe('tide');
+    expect(survived).toHaveLength(Math.floor((state.tick - 1) / 1800));
+    expect(stretchLine(survived).endsWith('🏖️')).toBe(true);
+  });
+  it('are kept with the counted result only, and checked when loaded', () => {
+    const results: Record<string, DailyResult> = {};
+    recordDaily(results, 3, { score: 5, chain: 1, hand: null, stretches: [5] }, false);
+    recordDaily(results, 3, { score: 9, chain: 1, hand: null, stretches: [9, 0] }, false);
+    expect(results[3]!.stretches).toEqual([5]);
+    const load = (stretches: unknown) =>
+      migrate(JSON.stringify({ progress: { daily: { 3: { ...results[3], stretches } } } })).progress.daily[3]!;
+    expect(load([1, 2, 3, 4, 5, 6]).stretches).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(load([]).stretches).toEqual([]);
+    for (const bad of [undefined, 7, 'x', [1.5], [-1], ['1'], [1, 2, 3, 4, 5, 6, 7]]) {
+      expect(load(bad)).toEqual({ score: 5, best: 9, chain: 1, hand: null, late: false });
+    }
   });
 });

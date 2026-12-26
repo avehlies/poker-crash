@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dailyConfig } from '../src/app/daily';
 import { MAX_DAILY_TICKS, parseInputs, replayDaily, SETTLE_TICKS } from '../src/app/dailyReplay';
-import { isNicknameId, nickname, NICKNAME_COUNT } from '../src/app/nickname';
 import { scoreSubmission } from '../src/app/scoreMessage';
 import type { Command } from '../src/core';
 import { playDaily } from './dailyBot';
@@ -12,7 +11,7 @@ const raise = (tick: number) => tick % 1500 < 60 || tick >= timeLimit - 100;
 
 /** As it reaches the server. */
 function sent(day: number, session: ReturnType<typeof playDaily>) {
-  return parseInputs(JSON.parse(JSON.stringify(scoreSubmission(day, 0, session.replay))))!;
+  return parseInputs(JSON.parse(JSON.stringify(scoreSubmission(day, session.replay))))!;
 }
 
 function expected({ state, bestChain, bestHand, replay }: ReturnType<typeof playDaily>) {
@@ -87,16 +86,5 @@ describe('replaying a daily run', () => {
       entry({ type: 'move', col: 1, row: 0 }), entry(JSON.parse('{"type":"slow","__proto__":{}}')),
     ];
     for (const value of bad) expect(parseInputs(value), JSON.stringify(value)?.slice(0, 80)).toBeNull();
-  });
-});
-
-describe('nicknames', () => {
-  it('are all different, and only for whole ids in range', () => {
-    const names = Array.from({ length: NICKNAME_COUNT }, (_, id) => nickname(id));
-    expect(NICKNAME_COUNT).toBe(1024);
-    expect(new Set(names).size).toBe(NICKNAME_COUNT);
-    expect(names.every((name) => /^[A-Z][a-z]+ [A-Z][a-z]+$/.test(name))).toBe(true);
-    for (const id of [-1, NICKNAME_COUNT, 1.5, '1', null]) expect(isNicknameId(id)).toBe(false);
-    expect(() => nickname(NICKNAME_COUNT)).toThrow();
   });
 });

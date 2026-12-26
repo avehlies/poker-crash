@@ -54,13 +54,11 @@ export interface DailyPage {
   today: number;
   selected: number;
   month: Month;
-  /** The latest day open in the calendar: tomorrow, once a friend's link has opened it. */
-  last?: number;
   /** The unfinished run of the selected day. */
   run: DailyRun | null;
 }
 
-export function dailyView(results: Record<string, DailyResult>, { today, selected, month, last = today, run }: DailyPage): DailyView {
+export function dailyView(results: Record<string, DailyResult>, { today, selected, month, run }: DailyPage): DailyView {
   const result = results[selected];
   const { current, longest, played } = streaks(results, today);
   const { blanks, days } = monthDays(month.year, month.month);
@@ -77,11 +75,11 @@ export function dailyView(results: Record<string, DailyResult>, { today, selecte
     ],
     month: {
       name: new Date(month.year, month.month, 1, 12).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-      prev: stepMonth(month, -1, last) !== null,
-      next: stepMonth(month, 1, last) !== null,
+      prev: stepMonth(month, -1, today) !== null,
+      next: stepMonth(month, 1, today) !== null,
       blanks,
       days: days.map((day, i): CalendarDay => {
-        const open = day >= 1 && day <= last;
+        const open = day >= 1 && day <= today;
         const entry = open ? results[day] : undefined;
         const state = !open ? 'off' : !entry ? 'missed' : entry.late ? 'late' : 'played';
         const label = [new Date(month.year, month.month, i + 1, 12).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })];

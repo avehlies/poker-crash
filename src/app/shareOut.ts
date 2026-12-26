@@ -22,9 +22,22 @@ function copyBySelection(text: string): boolean {
   return done;
 }
 
+/** Phones and tablets with a share sheet; elsewhere sharing is copying. */
+export const hasShareSheet = () => typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches;
+
+export async function copy(text: string): Promise<Shared> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return 'copied';
+  } catch {
+    // No clipboard, or refused.
+  }
+  return copyBySelection(text) ? 'copied' : 'failed';
+}
+
 /** Call straight from the press: the share sheet needs the gesture. */
 export async function share(text: string): Promise<Shared> {
-  if (typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches) {
+  if (hasShareSheet()) {
     try {
       // The link is in the text; a separate url would be pasted twice.
       await navigator.share({ text });
@@ -33,11 +46,5 @@ export async function share(text: string): Promise<Shared> {
       if ((error as Error | null)?.name === 'AbortError') return 'canceled';
     }
   }
-  try {
-    await navigator.clipboard.writeText(text);
-    return 'copied';
-  } catch {
-    // No clipboard, or refused.
-  }
-  return copyBySelection(text) ? 'copied' : 'failed';
+  return copy(text);
 }

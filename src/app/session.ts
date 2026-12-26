@@ -13,6 +13,7 @@ import {
   type SwellAction,
 } from '../core';
 import { bestHandOf, type BestHand } from './bestHand';
+import { STRETCHES } from './share';
 import { clamp, followTide, moveCursor } from '../input/cursor';
 import { advanceSlide, findTile, nudge, type Slide } from '../input/slider';
 import type { Direction } from '../input/types';
@@ -33,6 +34,7 @@ export interface SessionOptions {
   ticks?: number;
   bestChain?: number;
   bestHand?: BestHand | null;
+  stretches?: readonly number[];
 }
 
 interface Snapshot {
@@ -66,6 +68,9 @@ export function createSession(options: SessionOptions) {
   let follow = false;
   let bestChain = options.bestChain ?? 1;
   let bestHand = options.bestHand ?? null;
+  /** Points scored in each stretch of the time limit. */
+  const stretches = options.stretches ? [...options.stretches] : new Array<number>(STRETCHES).fill(0);
+  const stretchAt = (tick: number) => Math.min(STRETCHES - 1, Math.floor((tick * STRETCHES) / state.config.timeLimit));
   /** Swell commands for the next tick; a break names its tile by id. */
   let powers: ({ power: 'slow' | 'crash' } | { power: 'break'; id: number })[] = [];
   const history: Snapshot[] = [];
@@ -84,6 +89,13 @@ export function createSession(options: SessionOptions) {
     },
     get bestHand() {
       return bestHand;
+    },
+    get stretches() {
+      return [...stretches];
+    },
+    /** The stretches survived: all of them, unless the tide won. */
+    get survived() {
+      return stretches.slice(0, state.finished === 'tide' ? stretchAt(state.tick - 1) : STRETCHES);
     },
     get canUndo() {
       return history.length > 0;
@@ -171,7 +183,10 @@ export function createSession(options: SessionOptions) {
         });
       }
       if (commands.length > 0) replay.commands.push({ tick: state.tick, commands });
+      const at = stretchAt(state.tick);
+      const before = state.score;
       const events = step(state, commands);
+      stretches[at]! += state.score - before;
       replay.ticks++;
       for (const event of events) {
         // Stay on the same tiles as the stack shifts.
