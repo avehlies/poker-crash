@@ -1,0 +1,130 @@
+:root {
+  color-scheme: dark;
+  --deep: #07222e;
+  --panel: #0e3a4d;
+  --foam: #e6f8f4;
+  --accent: #7fe0c8;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--foam);
+  background: var(--deep);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template: 'hud' auto 'board' minmax(0, 1fr) 'controls' auto / minmax(0, 1fr);
+  gap: 4px;
+  padding:
+    max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right))
+    max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+  touch-action: none;
+}
+
+.hud { grid-area: hud; text-align: center; }
+.hud dl { display: flex; justify-content: space-around; gap: 8px; margin: 0; }
+.stat dt { font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.stat dd { margin: 0; font-size: 1.3rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+#last-hand { margin: 0; min-height: 1.2em; font-size: 0.85rem; font-weight: 700; }
+
+.board { grid-area: board; position: relative; min-width: 0; min-height: 0; touch-action: none; }
+.board canvas { position: absolute; inset: 0; display: block; touch-action: none; }
+
+.controls { grid-area: controls; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; }
+.controls button { min-width: 112px; }
+#raise { flex: 1; max-width: 220px; }
+
+button {
+  min-height: 46px;
+  padding: 8px 18px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--foam);
+  background: #15566d;
+  border: 2px solid #3f8ea3;
+  border-radius: 12px;
+  cursor: pointer;
+  touch-action: none;
+}
+button:hover { background: #1b6a85; }
+button:focus { outline: 4px solid #ffd27a; outline-offset: 2px; }
+button:active, #raise.held { background: var(--accent); color: var(--deep); }
+
+.hint { width: 100%; margin: 0; text-align: center; font-size: 0.72rem; line-height: 1.3; opacity: 0.8; }
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding:
+    max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  background: rgba(4, 22, 30, 0.82);
+  touch-action: pan-y;
+}
+#app.veiled .board { visibility: hidden; }
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(100%, 420px);
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 18px;
+  text-align: center;
+  background: var(--panel);
+  border: 2px solid #3f8ea3;
+  border-radius: 18px;
+}
+.panel > * { flex-shrink: 0; margin: 0; }
+.panel button { touch-action: manipulation; }
+.panel h1 { font-size: 2.4rem; color: var(--accent); }
+
+table { border-collapse: collapse; font-size: 0.78rem; text-align: left; }
+th, td { padding: 4px 3px; border-bottom: 1px solid rgba(255, 255, 255, 0.15); }
+tbody th { font-weight: 600; }
+td:last-child { text-align: right; white-space: nowrap; }
+.example { display: flex; gap: 1px; }
+.example canvas { width: 24px; height: 24px; }
+
+.results { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+
+/* Wide screens: HUD and controls beside the board. */
+@media (min-aspect-ratio: 1/1) {
+  #app {
+    grid-template: 'hud board controls' minmax(0, 1fr) / minmax(130px, 260px) minmax(0, 520px) minmax(130px, 260px);
+    justify-content: center;
+    gap: 12px;
+  }
+  .hud { align-self: center; }
+  .hud dl { flex-direction: column; gap: 14px; }
+  .stat dd { font-size: 1.8rem; }
+  .hud #last-hand { margin-top: 18px; }
+  .controls { align-self: center; flex-direction: column; align-items: stretch; gap: 12px; }
+  #raise { flex: none; max-width: none; min-height: 72px; }
+  .controls .hint { font-size: 0.8rem; }
+}
+
+/* A menu hint sits under the panel; the in-game one is in the controls. */
+#app:not([data-screen='playing']) .controls .hint { visibility: hidden; }
