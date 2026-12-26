@@ -53,6 +53,11 @@ export interface GameConfig {
   mode: Mode;
   /** False: no rise, preview row, raising or danger. Always false in puzzles. */
   tide: boolean;
+  /**
+   * True: the arriving rows depend only on the seed, never on play or level, so
+   * everyone with the same seed gets the same tiles.
+   */
+  sharedRows: boolean;
   twist: Twist;
   /**
    * Twist by level (index 0 = level 1; later levels keep the last entry), or
@@ -116,6 +121,7 @@ export function createConfig(overrides: Partial<Omit<GameConfig, 'rowIntervals'>
     rerollLimit: 32,
     mode: 'endless' as Mode,
     tide: overrides.mode !== 'puzzle',
+    sharedRows: false,
     twist: 'none' as Twist,
     twistByLevel: null as Twist[] | null,
     timeLimit: 10800,
@@ -139,7 +145,7 @@ export function createConfig(overrides: Partial<Omit<GameConfig, 'rowIntervals'>
   };
   const mayBeZero = ['rerollLimit', 'initialRows', 'swellPerTile', 'swellChainBonus', 'kelpPerRow', 'icePerRow'];
   for (const [key, value] of Object.entries(base)) {
-    if (key === 'rowIntervals' || key === 'mode' || key === 'tide' || key === 'twist' || key === 'twistByLevel') continue;
+    if (key === 'rowIntervals' || key === 'mode' || key === 'tide' || key === 'sharedRows' || key === 'twist' || key === 'twistByLevel') continue;
     if (key === 'moveLimit' && value === null) continue;
     const min = mayBeZero.includes(key) ? 0 : 1;
     if (!Number.isInteger(value) || (value as number) < min) {
@@ -160,6 +166,7 @@ export function createConfig(overrides: Partial<Omit<GameConfig, 'rowIntervals'>
     throw new RangeError('twistByLevel needs a list of known twists');
   }
   if (typeof base.tide !== 'boolean') throw new RangeError('tide must be true or false');
+  if (typeof base.sharedRows !== 'boolean') throw new RangeError('sharedRows must be true or false');
   if (base.mode === 'puzzle' && base.tide) throw new RangeError('puzzles have no tide');
   if (base.kelpPerRow > 2 || base.icePerRow > 2) throw new RangeError('at most 2 coated tiles per row');
   if (base.surgeWarningTicks >= base.surgeInterval) {

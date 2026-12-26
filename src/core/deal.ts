@@ -14,10 +14,24 @@ function shiftedSettled(state: GameState): (Card | null)[] {
   return cells;
 }
 
+/** Rows of shared history kept: the longest line a new card can complete is 5. */
+const DEALT_KEPT = 4;
+
+/**
+ * The cards a new row is checked against, laid out as the board with row 0
+ * empty. With sharedRows that is the last dealt rows as if never touched, so
+ * the deal cannot depend on play.
+ */
+function stackUnder(state: GameState): (Card | null)[] {
+  if (!state.config.sharedRows) return shiftedSettled(state);
+  const none = new Array<null>(state.config.columns).fill(null);
+  return [none, ...[...state.dealt].reverse()].flat();
+}
+
 /** Would placing `row` at the bottom create a hand using any of its cards? */
 export function rowCreatesHand(state: GameState, row: readonly (Card | null)[]): boolean {
   const { columns, rows } = state.config;
-  const cells = shiftedSettled(state);
+  const cells = stackUnder(state);
   if (findHandsInLine(row).length > 0) return true;
   return row.some((card, col) => {
     if (!card) return false;
@@ -61,13 +75,15 @@ export function dealRow(state: GameState, ids: readonly number[]): Card[] {
 
 /** Coats some cards of an arriving row, as the level twist asks. */
 function coatRow(state: GameState, row: Card[]): void {
-  const { kelpPerRow, icePerRow } = state.config;
+  const { kelpPerRow, icePerRow, sharedRows } = state.config;
   const twist = twistAt(state.config, state.level);
-  if (twist !== 'kelp' && twist !== 'ice') return;
+  const coat = twist === 'kelp' || twist === 'ice' ? twist : null;
+  const count = coat === 'kelp' ? kelpPerRow : coat === 'ice' ? icePerRow : 0;
   const free = row.map((_, col) => col);
-  for (let n = twist === 'kelp' ? kelpPerRow : icePerRow; n > 0; n--) {
+  // Shared rows always draw two columns, so the stream is the same at any level.
+  for (let n = 0; n < (sharedRows ? 2 : count); n++) {
     const [col] = free.splice(randomInt(state, free.length), 1) as [number];
-    (row[col] as Card).coat = twist;
+    if (n < count) (row[col] as Card).coat = coat;
   }
 }
 
@@ -75,6 +91,10 @@ function coatRow(state: GameState, row: Card[]): void {
 export function dealNewRow(state: GameState, coated = true): Card[] {
   const ids = Array.from({ length: state.config.columns }, () => state.nextId++);
   const row = dealRow(state, ids);
+  if (state.config.sharedRows) {
+    state.dealt.push(row.map((card) => ({ ...card })));
+    if (state.dealt.length > DEALT_KEPT) state.dealt.shift();
+  }
   if (coated) coatRow(state, row);
   return row;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSettings, loadSave, migrate, SAVE_KEY, writeSave } from '../src/app/save';
+import { clearRun, clearRuns, defaultSettings, loadRun, loadSave, migrate, saveRun, SAVE_KEY, writeSave } from '../src/app/save';
+import { dailyConfig, dailySeed } from '../src/app/daily';
 import { nextPuzzle, unlockedPuzzles } from '../src/app/puzzles';
 import { createSession } from '../src/app/session';
 import { atRest, canStillPass, instructionFor, newStepGame, passes, swellTargetId } from '../src/app/tutorial';
@@ -48,6 +49,99 @@ describe('save', () => {
     const store = memory();
     writeSave(save, store);
     expect(store.getItem(SAVE_KEY)).toContain('"version":1');
+  });
+});
+
+describe('daily save', () => {
+  it('reads results field by field', () => {
+    const daily = {
+      3: { score: 500.5, best: 20, chain: 3, hand: 'flush', late: true },
+      4: { score: -1, best: 'x', hand: 'pair' },
+      5: 7,
+      0: {},
+      x: {},
+    };
+    expect(migrate(JSON.stringify({ progress: { daily } })).progress.daily).toEqual({
+      3: { score: 500, best: 500, chain: 3, hand: 'flush', late: true },
+      4: { score: 0, best: 0, chain: 1, hand: null, late: false },
+    });
+    expect(migrate(null).progress.daily).toEqual({});
+  });
+
+  const newRun = () => {
+    const seed = dailySeed(1);
+    const session = createSession({ seed, config: dailyConfig() });
+    return { seed, session };
+  };
+  const snapshot = (session: ReturnType<typeof createSession>) => ({
+    state: session.state,
+    bestChain: session.bestChain,
+    bestHand: session.bestHand,
+    late: false,
+  });
+  /** Slides tiles about, raising now and then. */
+  const play = (session: ReturnType<typeof createSession>, from: number, to: number) => {
+    for (let i = from; i < to; i++) {
+      if (i % 20 === 0) {
+        session.select({ col: (i / 20) % 5, row: (i / 20) % 3 });
+        session.slideSelected(1);
+      }
+      session.tick(i % 200 < 30);
+    }
+  };
+
+  it('resumes a run exactly', () => {
+    const { seed, session } = newRun();
+    play(session, 0, 700);
+    const store = memory();
+    saveRun(1, snapshot(session), store);
+    const loaded = loadRun(1, store)!;
+    const resumed = createSession({ seed, ...loaded });
+    expect([resumed.bestChain, resumed.bestHand]).toEqual([session.bestChain, session.bestHand]);
+    play(session, 700, 1500);
+    play(resumed, 700, 1500);
+    expect(hashState(resumed.state)).toBe(hashState(session.state));
+    expect(resumed.bestHand).toBe(session.bestHand);
+  });
+
+  it('keeps the three latest and rejects damage', () => {
+    const run = snapshot(newRun().session);
+    const store = memory();
+    for (const day of [1, 2, 3, 1, 4]) saveRun(day, run, store);
+    expect([1, 2, 3, 4].map((day) => loadRun(day, store) !== null)).toEqual([true, false, true, true]);
+    clearRun(3, store);
+    expect(loadRun(3, store)).toBeNull();
+    clearRuns(store);
+    expect(loadRun(4, store)).toBeNull();
+
+    saveRun(1, run, store);
+    const stored = store.getItem('pokerCrash.dailyRuns')!;
+    const damage: ((r: any) => void)[] = [
+      (r) => (r.version = 0),
+      (r) => (r.state.over = true),
+      (r) => r.state.board.pop(),
+      (r) => (r.state.board[0].rank = 9),
+      (r) => (r.state.nextRow[0] = null),
+      (r) => (r.state.config.timeLimit = 1),
+      (r) => delete r.state.dealt,
+      (r) => (r.bestHand = 'pair'),
+    ];
+    for (const hurt of damage) {
+      const runs = JSON.parse(stored);
+      hurt(runs[0]);
+      expect(loadRun(1, memory({ 'pokerCrash.dailyRuns': JSON.stringify(runs) }))).toBeNull();
+    }
+    expect(loadRun(1, memory({ 'pokerCrash.dailyRuns': '{' }))).toBeNull();
+    const broken = {
+      getItem: () => {
+        throw new Error('no');
+      },
+      setItem: () => {
+        throw new Error('no');
+      },
+    };
+    expect(() => saveRun(1, run, broken)).not.toThrow();
+    expect(loadRun(1, null)).toBeNull();
   });
 });
 

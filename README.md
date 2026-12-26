@@ -175,6 +175,11 @@ Broken and washed tiles score nothing and do not count toward levels.
 | `surge` | Storm Drain | Every 20 seconds, after a 2 second warning, the next two rows rise at raise speed |
 | `ice` | Ice Shelf | Each arriving row has a frozen tile. It can be moved but takes no part in hands until a hand clears directly beside, above or below |
 
+`config.sharedRows` (off by default) makes the arriving rows depend only on the
+seed, never on play or level, so everyone with that seed gets the same tiles.
+Each new row is then checked against the rows dealt before it rather than the
+board, so a hand can be ready-made on a board that play has changed.
+
 `config.twistByLevel` (a list, level 1 first, the last entry kept) changes the
 twist as the level rises; Endless uses it, so replays stay exact.
 

@@ -16,6 +16,7 @@ export function createGame(seed: number, config: GameConfig = createConfig(), la
     nextId: 1,
     board: new Array<Tile | null>(config.columns * config.rows).fill(null),
     nextRow: [],
+    dealt: [],
     rise: 0,
     raising: false,
     level: 1,
