@@ -151,6 +151,18 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
     if (target?.closest('.controls, .note')) target.blur();
     if (action) onAction(action);
   });
+  // Browsers may drop the click of a tap that follows a drag closely, so the
+  // buttons beside the board act on the touch itself. preventDefault stops the click.
+  find('.controls').addEventListener('touchend', (event) => {
+    const target = (event.target as Element).closest<HTMLButtonElement>('button[data-action]');
+    const touch = event.changedTouches[0];
+    if (!target || target.disabled || !touch) return;
+    event.preventDefault();
+    const box = target.getBoundingClientRect();
+    const inside =
+      touch.clientX >= box.left && touch.clientX <= box.right && touch.clientY >= box.top && touch.clientY <= box.bottom;
+    if (inside) onAction(target.dataset.action!);
+  });
   root.addEventListener('input', (event) => {
     const input = event.target as HTMLInputElement;
     const name = input.dataset.setting;

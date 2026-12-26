@@ -691,6 +691,8 @@ export async function startApp(root: HTMLElement) {
     getSave: () => save,
     getMode: () => mode,
     getTutorial: () => ({ index: tutorial.index, verdict: tutorial.verdict }),
+    /** Reads the controllers as if a frame came at this time. */
+    pollPads: (now: number) => pollGamepads(now),
     pauseLoop: (paused: boolean) => {
       loopPaused = paused;
     },

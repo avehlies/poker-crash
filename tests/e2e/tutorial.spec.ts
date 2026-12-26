@@ -24,6 +24,7 @@ test('the tutorial can be finished with a controller only', async ({ page }) => 
       for (const move of lesson.solution) {
         await padTo(page, move.col, move.row);
         await press(page, move.dir < 0 ? 'x' : 'b');
+        await step(page, 90);
       }
     }
     await step(page, 400);

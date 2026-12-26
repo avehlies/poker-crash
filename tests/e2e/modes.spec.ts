@@ -38,9 +38,9 @@ test('each mode starts, and the keyboard plays', async ({ page }) => {
   await page.evaluate(() => {
     window.__pokerCrash.getState().tick = 10799;
     window.__pokerCrash.step(600);
+    // At once, inside the guard time, however slow the machine is.
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', cancelable: true }));
   });
-  expect(await screen(page)).toBe('over');
-  await page.keyboard.press('Escape');
   expect(await screen(page)).toBe('over');
   await expect(page.locator('#over-title')).toHaveText('Time!');
   expect(errors).toEqual([]);

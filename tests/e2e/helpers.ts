@@ -62,17 +62,17 @@ export async function addPad(page: Page) {
 
 export const BUTTON = { a: 0, b: 1, x: 2, y: 3, start: 9, up: 12, down: 13, left: 14, right: 15 } as const;
 
-/** Press for one frame, then release for one. */
+/** Press for one 16 ms frame, then release. Frames are simulated, so a slow machine never holds a button too long. */
 export const press = (page: Page, button: keyof typeof BUTTON) =>
-  page.evaluate(async (i) => {
-    const frame = () => new Promise(requestAnimationFrame);
+  page.evaluate((i) => {
     const pad = (window as unknown as { __pad: { buttons: { pressed: boolean; value: number }[] } }).__pad;
-    pad.buttons[i] = { pressed: true, value: 1 };
-    await frame();
-    await frame();
+    const now = performance.now();
     pad.buttons[i] = { pressed: false, value: 0 };
-    await frame();
-    await frame();
+    window.__pokerCrash.pollPads(now);
+    pad.buttons[i] = { pressed: true, value: 1 };
+    window.__pokerCrash.pollPads(now + 16);
+    pad.buttons[i] = { pressed: false, value: 0 };
+    window.__pokerCrash.pollPads(now + 32);
   }, BUTTON[button]);
 
 /** Steps through a menu until the button has the focus. */
