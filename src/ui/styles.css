@@ -1,9 +1,12 @@
 :root {
   color-scheme: dark;
   --deep: #07222e;
-  --panel: #0e3a4d;
-  --foam: #e6f8f4;
-  --accent: #7fe0c8;
+  --panel: #0c3243;
+  --card: rgba(9, 41, 55, 0.92);
+  --foam: #e9fbf6;
+  --accent: #8ee8d0;
+  --edge: #5aa9b4;
+  --warm: #ffd27a;
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--foam);
   background: var(--deep);
@@ -34,18 +37,119 @@ html, body {
   touch-action: none;
 }
 
-.hud { grid-area: hud; text-align: center; }
-.hud dl { display: flex; justify-content: space-around; gap: 8px; margin: 0; }
-.stat dt { font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
-.stat dd { margin: 0; font-size: 1.3rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-#last-hand { margin: 0; min-height: 1.2em; font-size: 0.85rem; font-weight: 700; }
+/* HUD --------------------------------------------------------------------- */
+
+.hud {
+  grid-area: hud;
+  display: grid;
+  grid-template: 'pim stats' auto 'status status' auto / auto minmax(0, 1fr);
+  gap: 2px 6px;
+  align-items: center;
+  text-align: center;
+}
+#pim-hud { grid-area: pim; width: 38px; height: 46px; }
+.pim { display: block; width: 100%; height: 100%; overflow: visible; }
+
+.hud dl, .status > :not(:empty) {
+  background: var(--card);
+  border: 1.5px solid rgba(142, 232, 208, 0.35);
+}
+.hud dl {
+  grid-area: stats;
+  display: flex;
+  justify-content: space-around;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: 14px 12px 15px 11px;
+}
+.stat dt { font-size: 0.64rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
+.stat dd { margin: 0; font-size: 1.2rem; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
+
+.status {
+  grid-area: status;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  height: 20px;
+  min-width: 0;
+  white-space: nowrap;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 17px;
+}
+.status > * { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.status > :not(:empty) { padding: 0 8px; border-radius: 9px; }
+.status > :empty { display: none; }
+#timer { flex-shrink: 0; color: var(--warm); font-variant-numeric: tabular-nums; }
+/* On a narrow screen Pim's words give way to the last hand. */
+.status .pim-line:has(~ #last-hand:not(:empty)) { display: none; }
+
+/* Board and controls ------------------------------------------------------ */
 
 .board { grid-area: board; position: relative; min-width: 0; min-height: 0; touch-action: none; }
-.board canvas { position: absolute; inset: 0; display: block; touch-action: none; }
+.board canvas { position: absolute; display: block; touch-action: none; }
 
-.controls { grid-area: controls; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; }
-.controls button { min-width: 112px; }
-#raise { flex: 1; max-width: 220px; }
+.controls {
+  grid-area: controls;
+  display: grid;
+  grid-template-columns: minmax(0, 220px) minmax(0, 112px);
+  justify-content: center;
+  gap: 4px 8px;
+}
+.controls .hint, .swell-meter { grid-column: 1 / -1; }
+.controls button { min-width: 0; }
+.swell-meter, .power { display: none; }
+
+#app[data-swell] .controls {
+  grid-template-columns: repeat(3, minmax(44px, 1fr)) minmax(64px, 1.35fr) minmax(54px, 1fr);
+  gap: 4px 5px;
+  width: 100%;
+  max-width: 520px;
+  justify-self: center;
+}
+#app[data-swell] .controls button { padding: 3px 2px; min-height: 48px; }
+#app[data-swell] .swell-meter { display: block; }
+#app[data-swell] .power { display: flex; }
+
+.swell-meter {
+  position: relative;
+  height: 14px;
+  overflow: hidden;
+  background: var(--card);
+  border: 1.5px solid var(--edge);
+  border-radius: 8px;
+}
+.swell-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: linear-gradient(#a9f0dc, #3fae9c);
+  border-radius: 0 6px 6px 0;
+}
+.swell-meter i { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -2px; background: var(--warm); }
+.swell-meter b {
+  position: absolute;
+  right: 8px;
+  top: 0;
+  font-size: 0.6rem;
+  line-height: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 0 4px;
+  background: var(--panel);
+  border-radius: 5px;
+}
+
+.power {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  line-height: 1.05;
+}
+.power svg { width: 18px; height: 18px; }
+.power small { display: none; font-weight: 600; font-size: 0.66rem; }
 
 button {
   min-height: 46px;
@@ -53,17 +157,37 @@ button {
   font: inherit;
   font-weight: 700;
   color: var(--foam);
-  background: #15566d;
-  border: 2px solid #3f8ea3;
-  border-radius: 12px;
+  background: #155a6e;
+  border: 2px solid var(--edge);
+  border-radius: 15px 12px 16px 11px;
+  box-shadow: 0 3px 0 rgba(3, 20, 30, 0.55);
   cursor: pointer;
   touch-action: none;
 }
-button:hover { background: #1b6a85; }
-button:focus { outline: 4px solid #ffd27a; outline-offset: 2px; }
-button:active, #raise.held { background: var(--accent); color: var(--deep); }
+button:hover:not(:disabled) { background: #1a6c82; }
+button:focus { outline: 4px solid var(--warm); outline-offset: 2px; box-shadow: 0 0 0 8px rgba(3, 20, 30, 0.85); }
+button:active:not(:disabled), #raise.held { background: var(--accent); color: var(--deep); }
+button:disabled {
+  color: #a9c6c9;
+  background: #0b2c3a;
+  border-style: dashed;
+  border-color: #4b7b86;
+  box-shadow: none;
+  cursor: default;
+}
 
-.hint { width: 100%; margin: 0; text-align: center; font-size: 0.72rem; line-height: 1.3; opacity: 0.8; }
+.hint {
+  justify-self: center;
+  margin: 0;
+  padding: 1px 10px;
+  text-align: center;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  background: var(--card);
+  border-radius: 9px;
+}
+
+/* Menus ------------------------------------------------------------------- */
 
 .overlay {
   position: fixed;
@@ -76,10 +200,9 @@ button:active, #raise.held { background: var(--accent); color: var(--deep); }
   padding:
     max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
     max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
-  background: rgba(4, 22, 30, 0.82);
+  background: rgba(4, 22, 30, 0.5);
   touch-action: pan-y;
 }
-#app.veiled .board { visibility: hidden; }
 
 .panel {
   display: flex;
@@ -92,12 +215,37 @@ button:active, #raise.held { background: var(--accent); color: var(--deep); }
   padding: 18px;
   text-align: center;
   background: var(--panel);
-  border: 2px solid #3f8ea3;
-  border-radius: 18px;
+  border: 2px solid var(--edge);
+  border-radius: 26px 20px 28px 18px;
+  box-shadow: 0 10px 0 rgba(3, 20, 30, 0.35);
 }
 .panel > * { flex-shrink: 0; margin: 0; }
 .panel button { touch-action: manipulation; }
-.panel h1 { font-size: 2.4rem; color: var(--accent); }
+.panel h1 { line-height: 0; }
+.logo { width: 100%; max-height: 190px; }
+
+.keeper { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.keeper .pim-slot { width: 70px; height: 86px; flex-shrink: 0; }
+.keeper .pim-line {
+  position: relative;
+  margin: 0;
+  padding: 7px 12px;
+  color: #0b2b38;
+  background: var(--foam);
+  border-radius: 14px;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.keeper .pim-line::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 50%;
+  margin-top: -6px;
+  border: 6px solid transparent;
+  border-left: 0;
+  border-right: 9px solid var(--foam);
+}
 
 table { border-collapse: collapse; font-size: 0.78rem; text-align: left; }
 th, td { padding: 4px 3px; border-bottom: 1px solid rgba(255, 255, 255, 0.15); }
@@ -107,24 +255,70 @@ td:last-child { text-align: right; white-space: nowrap; }
 .example canvas { width: 24px; height: 24px; }
 
 .results { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
+.results .stat { padding: 4px; background: rgba(142, 232, 208, 0.08); border-radius: 12px; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+
+/* Short phones: every pixel of height goes to the board. */
+@media (max-aspect-ratio: 1/1) and (max-height: 750px) {
+  #app { padding-top: max(3px, env(safe-area-inset-top)); padding-bottom: max(5px, env(safe-area-inset-bottom)); gap: 2px; }
+  #app .controls .hint { display: none; }
+  #pim-hud { height: 40px; }
+  .hud { gap: 1px 6px; }
+  .hud dl { padding: 0 8px; }
+  .status { height: 18px; line-height: 15px; }
+}
 
 /* Wide screens: HUD and controls beside the board. */
 @media (min-aspect-ratio: 1/1) {
   #app {
-    grid-template: 'hud board controls' minmax(0, 1fr) / minmax(130px, 260px) minmax(0, 520px) minmax(130px, 260px);
+    grid-template: 'hud board controls' minmax(0, 1fr) / minmax(150px, 260px) minmax(0, 520px) minmax(150px, 260px);
     justify-content: center;
-    gap: 12px;
+    gap: 14px;
   }
-  .hud { align-self: center; }
-  .hud dl { flex-direction: column; gap: 14px; }
-  .stat dd { font-size: 1.8rem; }
-  .hud #last-hand { margin-top: 18px; }
-  .controls { align-self: center; flex-direction: column; align-items: stretch; gap: 12px; }
-  #raise { flex: none; max-width: none; min-height: 72px; }
-  .controls .hint { font-size: 0.8rem; }
+  .hud { display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 8px; min-height: 0; }
+  #pim-hud { align-self: center; width: 112px; height: 138px; flex-shrink: 1; min-height: 0; }
+  .status { order: 1; flex-direction: column; align-items: center; height: auto; white-space: normal; font-size: 0.85rem; }
+  .status > :not(:empty) { padding: 3px 10px; max-width: 100%; }
+  .status .pim-line:has(~ #last-hand:not(:empty)) { display: block; }
+  .hud dl { order: 2; flex-direction: column; gap: 8px; padding: 10px; }
+  .stat dd { font-size: 1.7rem; }
+
+  .controls { align-self: center; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  #raise { min-height: 72px; }
+  .controls .hint { font-size: 0.8rem; padding: 6px 10px; }
+
+  #app[data-swell] .controls { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 6px; }
+  #app[data-swell] .controls button { min-height: 66px; }
+  #app[data-swell] .controls #raise, #app[data-swell] .controls #pause { grid-column: 1 / -1; min-height: 46px; }
+  .power small { display: block; }
+  .swell-meter { height: 20px; }
+  .swell-meter b { line-height: 17px; }
 }
+
+/* Landscape phones. */
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) {
+  #pim-hud { width: 68px; height: 84px; }
+  .hud { gap: 4px; }
+  .hud dl { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; padding: 6px; }
+  .stat dd { font-size: 1.25rem; }
+  .controls { gap: 8px; }
+  #raise { min-height: 52px; }
+  #app[data-swell] .controls { gap: 6px; }
+  #app[data-swell] .controls button { min-height: 52px; }
+  #app[data-swell] .controls #raise, #app[data-swell] .controls #pause { min-height: 46px; }
+  .controls .hint { font-size: 0.68rem; padding: 3px 6px; }
+  .logo { max-height: 112px; }
+  .panel { padding: 12px; gap: 6px; }
+  .keeper .pim-slot { width: 46px; height: 56px; }
+}
+
+/* The menus have their own Pim. */
+#app[data-screen='title'] .status, #app[data-screen='over'] .status { visibility: hidden; }
 
 /* A menu hint sits under the panel; the in-game one is in the controls. */
 #app:not([data-screen='playing']) .controls .hint { visibility: hidden; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .swell-fill { transition: width 0.15s linear; }
+}
