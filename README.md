@@ -82,7 +82,8 @@ Set `POKER_CRASH_PORT` to use another port. To update, `git pull` and run the
 same command again.
 
 To put it on the internet with HTTPS, see
-[Deploying behind Nginx Proxy Manager](docs/deploy-nginx-proxy-manager.md).
+[Deploying behind Nginx Proxy Manager](docs/deploy-nginx-proxy-manager.md), or
+[Deploying to Amazon EC2](docs/deploy-ec2.md) with Terraform.
 
 ## Layout
 
@@ -96,6 +97,7 @@ To put it on the internet with HTTPS, see
 | `src/ui/` | HTML overlay: menus, HUD, styles |
 | `src/app/` | Fixed 60 Hz loop, sessions and replays, saves, unlocks, tutorial judging, offline and wake lock, wiring |
 | `tools/` | Puzzle generator and the service worker build plugin |
+| `deploy/ec2/` | Terraform and deploy script for Amazon EC2 |
 | `tests/` | Vitest unit and property tests |
 | `tests/e2e/` | Playwright browser tests |
 

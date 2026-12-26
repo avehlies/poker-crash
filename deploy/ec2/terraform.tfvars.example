@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars, which git ignores.
+domain_name = "poker.example.com"
+
+# Fill in if the domain is in Route 53, and Terraform adds the DNS record.
+# route53_zone_id = "Z0123456789ABCDEFGHIJ"
+
+# region        = "us-east-1"
+# instance_type = "t4g.micro"

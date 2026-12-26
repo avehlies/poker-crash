@@ -6,3 +6,8 @@ coverage/
 test-results/
 playwright-report/
 .env
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan

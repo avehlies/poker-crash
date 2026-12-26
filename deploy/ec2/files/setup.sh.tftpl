@@ -1,0 +1,36 @@
+#!/bin/bash
+# Runs once, on the server's first boot. Log: /var/log/cloud-init-output.log
+set -euxo pipefail
+export DEBIAN_FRONTEND=noninteractive HOME=/root
+
+apt-get -o Acquire::Retries=5 update
+apt-get -o Acquire::Retries=5 -o DPkg::Lock::Timeout=300 install -y \
+  docker.io docker-compose-v2 amazon-ecr-credential-helper
+
+# Ubuntu installs security updates by itself. Let it also restart for them.
+cat > /etc/apt/apt.conf.d/60-poker-crash <<'EOF'
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "09:00";
+EOF
+
+# The helper logs in to the image registry with the server's own role.
+mkdir -p /root/.docker
+cat > /root/.docker/config.json <<'EOF'
+{ "credHelpers": { "${registry}": "ecr-login" } }
+EOF
+
+mkdir -p /opt/poker-crash/caddy
+cat > /opt/poker-crash/compose.yaml <<'EOF'
+${compose}
+EOF
+cat > /opt/poker-crash/caddy/Caddyfile <<'EOF'
+${caddyfile}
+EOF
+cat > /opt/poker-crash/update.sh <<'EOF'
+${update}
+EOF
+chmod +x /opt/poker-crash/update.sh
+
+# A replacement server starts the last deployed image. A brand new one has none
+# yet, and waits for deploy.sh.
+/opt/poker-crash/update.sh latest || echo "No image yet: run deploy.sh"
