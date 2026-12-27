@@ -10,7 +10,8 @@ import { TUTORIAL } from '../levels/tutorial';
 import { createScene, handName } from '../render/scene';
 import type { PlayMode } from '../ui/hints';
 import { createUi, type MenuItem, type Screen } from '../ui/ui';
-import { currentDay, dailyConfig, dailySeed, dailyTheme, isLate, recordDaily, stepMonth, streaks, type Month } from './daily';
+import { bestSwap, HINT_AFTER } from './hint';
+import { currentDay, dailyConfig, EASED_DAY, dailySeed, dailyTheme, isLate, recordDaily, stepMonth, streaks, type Month } from './daily';
 import { dailyView, handLabel, monthOf, resultLine, titleLine } from './dailyView';
 import { canPost, postScore, scoresUrl } from './scorePost';
 import { vibrate } from './feedback';
@@ -101,6 +102,8 @@ export async function startApp(root: HTMLElement) {
   let challenge: Challenge | null = null;
   /** Its score has been passed in this game. */
   let passed = false;
+  /** The tick of the last hand made, or of the start, for the Daily Tide's nudge. */
+  let handTick = 0;
   /** This run's score as it grows, and the ghost it is racing. */
   let pace: number[] = [];
   let ghost: { who: string; pace: readonly number[]; final: number } | null = null;
@@ -306,6 +309,7 @@ export async function startApp(root: HTMLElement) {
     leftDaily = null;
     passed = !!challenge && session.state.score > challenge.score;
     toBeat = challenge ? 0 : next === 'endless' ? save.progress.bestEndless : next === 'sprint' ? save.progress.bestSprint : 0;
+    handTick = session.state.tick;
     scene.reset(session.state);
     ui.setMode(mode, hasSwell());
     ui.banner(null);
@@ -349,7 +353,7 @@ export async function startApp(root: HTMLElement) {
     const run = practice ? null : loadRun(day);
     Object.assign(daily, { day, practice, late: run ? run.late : isLate(day, todayDay()) });
     const { state, commands, ticks, bestChain, bestHand, stretches } = run ?? {};
-    const config = dailyConfig();
+    const config = dailyConfig(day);
     begin('daily', createSession({ seed: dailySeed(day), config, state, commands, ticks, bestChain, bestHand, stretches }));
     setTheme(dailyTheme(day));
     play();
@@ -982,6 +986,12 @@ export async function startApp(root: HTMLElement) {
     }
     // Drawn on the canvas, so also spoken. Danger, below, has the last word.
     const called = scene.sync(state, events);
+    // Late in finding a hand on an eased Daily Tide, one that is there to be made lights up.
+    if (events.some((e) => e.type === 'matched')) handTick = state.tick;
+    const idle = mode === 'daily' && daily.day >= EASED_DAY && state.tick - handTick >= HINT_AFTER;
+    // Looking tries every swap, so it is done a few times a second, and when the board changes.
+    if (!idle || state.over) scene.setHint(null);
+    else if (events.length > 0 || state.tick % 15 === 0) scene.setHint(bestSwap(state));
     if (called) ui.say(`${called.title} ${called.detail}`.trim());
     // The last seconds of a timed game are heard as well as seen.
     const left = state.config.timeLimit - state.tick;

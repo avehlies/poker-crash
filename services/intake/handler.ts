@@ -147,7 +147,7 @@ export function createHandler({ now, store, publish, limits, log }: Deps) {
         ...(run.hand ? { hand: BEST_HAND_NAMES[run.hand] } : {}),
         ...(run.chain > 1 ? { chain: run.chain } : {}),
         time_up: run.timeUp,
-        seconds: Math.floor(Math.min(run.ticks, dailyConfig().timeLimit) / TICKS_PER_SECOND),
+        seconds: Math.floor(Math.min(run.ticks, dailyConfig(day as number).timeLimit) / TICKS_PER_SECOND),
       });
     } catch (error) {
       log(`publish failed: ${(error as Error).name}`);
