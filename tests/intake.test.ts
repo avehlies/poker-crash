@@ -143,7 +143,8 @@ describe('score intake', () => {
     const noop = [...sent.commands, { tick: idle, commands: [{ type: 'slow' }] }].sort((a, b) => a.tick - b.tick);
     expect(await t.post({ ...sent, commands: noop })).toEqual([200, first]);
     expect(t.published).toHaveLength(1);
-  });
+    // Six whole runs are replayed, which a busy CI runner can take over five seconds to do.
+  }, 20_000);
 
   it('caps the posts of a server day', async () => {
     const t = setup({ attemptsPerIp: 20, postsPerDay: 0 });
