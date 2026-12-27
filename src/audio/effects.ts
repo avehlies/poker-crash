@@ -77,6 +77,12 @@ function swish(c: EffectContext, from: number, to: number, attack: number, relea
   c.synth.noise(c.out, c.at + delay, { filter: 'bandpass', freq: from, to, glide: attack + release, q, attack, release, peak: peak * c.level });
 }
 
+/** Later links of a chain play their hand higher up the scale, so no two sound alike. */
+const lifted = (c: EffectContext, steps: readonly number[]) => {
+  const by = Math.min(Math.max(c.chain - 1, 0), 6);
+  return steps.map((s) => s + by);
+};
+
 export const EFFECTS: Record<EffectName, Effect> = {
   cursor: { voices: 2, gap: 0.03, seconds: 0.08, render: (c) => blip(c, note(c, 7), note(c, 7), 0.05, 0.22) },
   slide: {
@@ -99,13 +105,13 @@ export const EFFECTS: Record<EffectName, Effect> = {
       blip(c, 130, 90, 0.07, 0.24, 0.07, 'triangle');
     },
   },
-  kind: { voices: 3, gap: 0.04, seconds: 0.6, render: (c) => run(c, [0, 2, 4], 0.06, 0.35, 0.18) },
+  kind: { voices: 3, gap: 0.04, seconds: 0.6, render: (c) => run(c, lifted(c, [0, 2, 4]), 0.06, 0.35, 0.18) },
   flush: {
     voices: 3,
     gap: 0.04,
     seconds: 0.8,
     render: (c) => {
-      run(c, [0, 4, 7, 9], 0.055, 0.4, 0.17);
+      run(c, lifted(c, [0, 4, 7, 9]), 0.055, 0.4, 0.17);
       swish(c, 600, 3000, 0.12, 0.3, 0.09);
     },
   },
@@ -115,8 +121,8 @@ export const EFFECTS: Record<EffectName, Effect> = {
     seconds: 1,
     duck: 0.6,
     render: (c) => {
-      run(c, [0, 2, 4], 0.02, 0.4, 0.15);
-      run(c, [7, 9, 11], 0.02, 0.6, 0.14, 0.18);
+      run(c, lifted(c, [0, 2, 4]), 0.02, 0.4, 0.15);
+      run(c, lifted(c, [7, 9, 11]), 0.02, 0.6, 0.14, 0.18);
       blip(c, note(c, -7), note(c, -7), 0.5, 0.2);
     },
   },

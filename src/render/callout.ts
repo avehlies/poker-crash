@@ -3,7 +3,7 @@
  * They sit above the usual stack, so the labels on the tiles stay readable.
  */
 import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
-import type { GameEvent } from '../core';
+import type { GameEvent, HandType } from '../core';
 import type { Layout } from './layout';
 
 const HOLD_MS = 1500;
@@ -36,6 +36,17 @@ export function timeBanner(ticksLeft: number): Banner | null {
   return COUNTDOWN.get(ticksLeft) ?? null;
 }
 
+/** A hand worth naming on its own, or null. Points are before any chain multiplier. */
+function grand(type: HandType, cards: number): { title: string; heat: number } | null {
+  if (type === 'royalFlush') return { title: 'Royal flush!', heat: 3 };
+  if (type === 'straight') return { title: 'Straight!', heat: 2 };
+  if (type === 'fullHouse') return { title: 'Full house!', heat: 1 };
+  if (type === 'kind' && cards >= 5) return { title: 'Five of a kind!', heat: 2 };
+  if (type === 'kind' && cards === 4) return { title: 'Four of a kind!', heat: 1 };
+  if (type === 'flush' && cards >= 5) return { title: 'Big flush!', heat: 1 };
+  return null;
+}
+
 /**
  * Follows a chain across ticks and says what deserves a callout. Points are
  * those of every hand since the chain began.
@@ -57,15 +68,16 @@ export function createTally() {
       for (const event of events) {
         if (event.type === 'matched') {
           if (event.chain === 1) points = 0;
-          let best = 0;
+          let best: ReturnType<typeof grand> = null;
           for (const hand of event.hands) {
             points += hand.points;
-            best = Math.max(best, hand.points / Math.max(1, hand.multiplier));
+            const named = grand(hand.type, hand.cells.length);
+            if (named && (!best || named.heat > best.heat)) best = named;
           }
           if (event.chain > 1) {
             banner = { title: `Chain ×${event.chain}`, detail: `+${points}`, heat: Math.min(3, event.chain - 2) };
-          } else if (best >= 1500) {
-            banner = { title: best >= 10000 ? 'Royal flush!' : 'Straight!', detail: `+${points}`, heat: best >= 10000 ? 3 : 2 };
+          } else if (best) {
+            banner = { ...best, detail: `+${points}` };
           }
         }
       }
@@ -128,6 +140,11 @@ export function createCallout(glow: Texture, words: (color: number) => Text) {
       age = 0;
       left = banner.hold ?? HOLD_MS;
       flash = EDGE_MS;
+    },
+
+    /** Still saying something. */
+    get busy() {
+      return left > 0;
     },
 
     clear() {
