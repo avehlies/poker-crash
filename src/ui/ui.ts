@@ -549,13 +549,14 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
     },
 
     /** For someone who has never played, the lesson leads the title menu instead of the Daily Tide. */
-    newcomer(first: boolean) {
+    newcomer(first: boolean, step: number, steps: number) {
       const learn = find('#learn');
       const daily = find('.menu [data-action="daily"]');
       learn.classList.toggle('lead', first);
       daily.classList.toggle('lead', !first);
       find('#learn-line').hidden = !first;
-      setText('#learn-name', first ? 'Learn to play' : 'Learn');
+      setText('#learn-name', !first ? 'Learn' : step ? 'Continue the lesson' : 'Learn to play');
+      setText('#learn-line', step ? `You’re on step ${step + 1} of ${steps}` : 'Eight short steps, no timer');
       if (first) daily.before(learn);
       else find('.menu [data-action="puzzles"]').after(learn);
     },
@@ -575,6 +576,8 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       setText('#daily-state', line);
       setText('#daily-play', play);
       find('#daily-stats').replaceChildren(...statBoxes(stats));
+      // A row of noughts says nothing to someone who has not played one.
+      find('#daily-stats').hidden = stats.every(([, value]) => !value);
       setText('#month-name', month.name);
       find<HTMLButtonElement>('[data-action="month-prev"]').disabled = !month.prev;
       find<HTMLButtonElement>('[data-action="month-next"]').disabled = !month.next;

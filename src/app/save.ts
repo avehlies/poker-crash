@@ -38,6 +38,8 @@ export interface Progress {
   /** Puzzle ids. */
   solved: string[];
   tutorialDone: boolean;
+  /** The lesson step reached and not yet finished, from 0. */
+  lesson: number;
   /** The "turn your phone" note has been closed. */
   rotateDismissed: boolean;
   /** Daily Tide results by day number. */
@@ -71,6 +73,7 @@ export const defaultProgress = (): Progress => ({
   bestSprint: 0,
   solved: [],
   tutorialDone: false,
+  lesson: 0,
   rotateDismissed: false,
   daily: {},
   bestChain: 1,
@@ -142,6 +145,7 @@ export function migrate(stored: string | null, legacyBest: string | null = null)
       bestSprint: score(p.bestSprint),
       solved: Array.isArray(p.solved) ? [...new Set(p.solved.filter((id): id is string => typeof id === 'string'))] : [],
       tutorialDone: flag(p.tutorialDone, false),
+      lesson: whole(p.lesson),
       rotateDismissed: flag(p.rotateDismissed, false),
       daily: dailyResults(p.daily),
       bestChain: Math.max(1, whole(p.bestChain)),

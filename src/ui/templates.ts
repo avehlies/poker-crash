@@ -177,7 +177,8 @@ export const PAGE = `
      </div>
      ${button('back', 'Back')}`,
   )}
-  ${panel('paused', 'Paused', `<h2>Paused</h2><div class="menu" id="pause-menu"></div>`)}
+  ${panel('paused', 'Paused', `<h2>Paused</h2><div class="menu" id="pause-menu"></div>
+     <table class="cheatsheet"><caption>Hands</caption><tbody>${handRows}</tbody></table>`)}
   ${panel(
     'over',
     'Results',
