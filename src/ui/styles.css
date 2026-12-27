@@ -703,6 +703,9 @@ button.lead:active:not(:disabled) small { color: var(--deep); }
 @keyframes pop-b { 35% { scale: 1.14; color: var(--warm); } }
 #app[data-lively] #banner { animation: surface 0.35s cubic-bezier(0.2, 1.5, 0.4, 1); }
 #app[data-lively] #last-hand:not([data-pop]) { animation: surface-pill 0.3s ease-out; }
+/* A power swells twice as it comes within reach. */
+#app[data-lively] .power:not(:disabled) { animation: ready 0.45s ease-out 2; }
+@keyframes ready { 45% { scale: 1.12; } }
 @keyframes surface { from { opacity: 0; translate: 0 10px; scale: 0.85; } }
 @keyframes surface-pill { from { opacity: 0; translate: 0 6px; } }
 
