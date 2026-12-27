@@ -19,7 +19,7 @@ import { createAccumulator } from './loop';
 import { newSeed } from './platform';
 import { nextPuzzle, unlockedPuzzles } from './puzzles';
 import { canFullscreen, createWakeLock, toggleFullscreen } from './pwa';
-import { clearRun, clearRuns, defaultProgress, loadRun, loadSave, saveRun, writeSave } from './save';
+import { clearRun, clearRuns, defaultProgress, loadRun, loadSave, saveRun, writeSave, type Progress } from './save';
 import { scoreSubmission } from './scoreMessage';
 import { createSession, type Session } from './session';
 import { formatScore, readChallenge, shareText, withoutChallenge, type Challenge, type Shared } from './share';
@@ -47,6 +47,9 @@ const DEBUG_DRAW_MS = debugParams.has('debug') ? Number(debugParams.get('draw'))
 /** The clock that says which day it is, and so which Daily Tide. */
 const today = () => new Date();
 const todayDay = () => currentDay(today());
+/** Nothing learnt or played yet. */
+const isNewcomer = (p: Progress) =>
+  !p.tutorialDone && !p.bestEndless && !p.bestSprint && p.solved.length === 0 && Object.keys(p.daily).length === 0;
 /** Where scores are posted, if this build posts them at all. */
 const SCORES_URL = scoresUrl(import.meta.env.VITE_SCORES_URL);
 
@@ -59,7 +62,7 @@ export async function startApp(root: HTMLElement) {
   if (incoming !== null) {
     history.replaceState(history.state, '', location.pathname + withoutChallenge(location.search) + location.hash);
   }
-  const { save, first } = loadSave();
+  const { save } = loadSave();
   writeSave(save);
   const audio = createAudio();
   const wakeLock = createWakeLock();
@@ -130,7 +133,10 @@ export async function startApp(root: HTMLElement) {
     releaseHolds();
     setArmed(false);
     root.classList.toggle('veiled', next !== 'playing' && next !== 'over');
-    if (next === 'title') refreshDailyButton();
+    if (next === 'title') {
+      refreshDailyButton();
+      ui.newcomer(isNewcomer(save.progress));
+    }
     ui.show(next, focus);
     wakeLock.set(next === 'playing');
     if (next === 'paused') audio.pause();
@@ -935,9 +941,10 @@ export async function startApp(root: HTMLElement) {
   refreshMenus();
   if (incoming && incoming !== 'unknown') openChallenge(incoming);
   else {
-    const hello = first ? 'Hello! New here? Try Learn.' : 'Hello! Mind the tide.';
+    const fresh = isNewcomer(save.progress);
+    const hello = fresh ? 'Hello! New here? I’ll show you the ropes.' : 'Hello! Mind the tide.';
     ui.setPim('idle', incoming === null ? hello : 'That link’s been in the water too long. I can’t read it.');
-    show('title', first ? 'learn' : save.progress.daily[todayDay()] ? 'endless' : 'daily');
+    show('title', fresh ? 'learn' : save.progress.daily[todayDay()] ? 'endless' : 'daily');
   }
   requestAnimationFrame(frame);
 

@@ -8,9 +8,8 @@ test('controller only: play today’s tide, save, resume, finish and see it in t
   await open(page);
   // Time passes only when stepped, so the clock and score are exact.
   await page.evaluate(() => window.__pokerCrash.pauseLoop(true));
-  // A first launch points at Learn, two rows below the Daily Tide.
-  await press(page, 'up');
-  await press(page, 'up');
+  // A first launch points at Learn, which leads; the Daily Tide is just below.
+  await press(page, 'down');
   const lead = page.getByRole('button', { name: /^Daily Tide #16/ });
   await expect(lead).toBeFocused();
   await press(page, 'a');

@@ -446,7 +446,19 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       );
     },
 
-    /** The lead button of the title menu. */
+    /** For someone who has never played, the lesson leads the title menu instead of the Daily Tide. */
+    newcomer(first: boolean) {
+      const learn = find('#learn');
+      const daily = find('.menu [data-action="daily"]');
+      learn.classList.toggle('lead', first);
+      daily.classList.toggle('lead', !first);
+      find('#learn-line').hidden = !first;
+      setText('#learn-name', first ? 'Learn to play' : 'Learn');
+      if (first) daily.before(learn);
+      else find('.menu [data-action="puzzles"]').after(learn);
+    },
+
+    /** Today's button on the title menu. */
     dailyButton(day: number, line: string) {
       setText('#daily-name', `Daily Tide #${day}`);
       setText('#daily-line', line);
