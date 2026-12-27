@@ -576,6 +576,8 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       setText('#daily-state', line);
       setText('#daily-play', play);
       find('#daily-stats').replaceChildren(...statBoxes(stats));
+      // A row of noughts says nothing to someone who has not played one.
+      find('#daily-stats').hidden = stats.every(([, value]) => !value);
       setText('#month-name', month.name);
       find<HTMLButtonElement>('[data-action="month-prev"]').disabled = !month.prev;
       find<HTMLButtonElement>('[data-action="month-next"]').disabled = !month.next;

@@ -468,7 +468,14 @@ export async function startApp(root: HTMLElement) {
     const results: Parameters<typeof ui.results>[0] = {
       title,
       mood: sprintDone ? 'amazed' : 'defeated',
-      line: beaten ? 'A new best!' : sprintDone ? 'Fine sorting.' : 'The lamp’s gone damp.',
+      // With no hand made yet, a tip is worth more than a verdict.
+      line: !session.bestHand
+        ? 'Tip: three of a rank in a line makes a hand.'
+        : beaten
+          ? 'A new best!'
+          : sprintDone
+            ? 'Fine sorting.'
+            : 'The lamp’s gone damp.',
       stats: [
         ['Score', formatScore(score)],
         ['Best chain', chain],
