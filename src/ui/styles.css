@@ -802,3 +802,8 @@ button.lead:active:not(:disabled) small { color: var(--deep); }
   #rotate { left: max(6px, env(safe-area-inset-left)); transform: none; max-width: 200px; }
   #app[data-hand='left'] #rotate { left: auto; right: max(6px, env(safe-area-inset-right)); }
 }
+
+/* Computer screens: menus grow with the window instead of floating small in it. */
+@media (min-width: 1100px) and (min-height: 780px) { .overlay > .panel, .overlay > .hint { zoom: 1.15; } }
+@media (min-width: 1500px) and (min-height: 960px) { .overlay > .panel, .overlay > .hint { zoom: 1.4; } }
+@media (min-width: 2200px) and (min-height: 1300px) { .overlay > .panel, .overlay > .hint { zoom: 1.85; } }
