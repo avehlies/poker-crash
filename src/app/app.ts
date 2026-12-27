@@ -1,5 +1,5 @@
 import { createAudio } from '../audio';
-import { createConfig, parseLayout, type GameEvent, type SwellAction } from '../core';
+import { createConfig, incomingCount, parseLayout, type GameEvent, type SwellAction } from '../core';
 import { createGamepadInput, type PadSnapshot } from '../input/gamepad';
 import { isRaiseKey, keyAction } from '../input/keyboard';
 import { listenPointer } from '../input/pointer';
@@ -12,6 +12,8 @@ import type { PlayMode } from '../ui/hints';
 import { createUi, type MenuItem, type Screen } from '../ui/ui';
 import { bestSwap, HINT_AFTER } from './hint';
 import { currentDay, dailyConfig, EASED_DAY, dailySeed, dailyTheme, isLate, recordDaily, stepMonth, streaks, type Month } from './daily';
+import { createVersus } from './versusFlow';
+import { CODE_LETTERS, isRoomCode } from '../versus/protocol';
 import { dailyView, handLabel, monthOf, resultLine, titleLine } from './dailyView';
 import { canPost, postScore, scoresUrl } from './scorePost';
 import { vibrate } from './feedback';
@@ -75,8 +77,11 @@ const textFor = (run: Shared, best: Parameters<typeof shareText>[1]) => shareTex
 export async function startApp(root: HTMLElement) {
   // Read once, then taken off the address so that a reload does not bring it back.
   const incoming = readChallenge(location.search);
-  if (incoming !== null) {
-    history.replaceState(history.state, '', location.pathname + withoutChallenge(location.search) + location.hash);
+  const invite = new URLSearchParams(location.search).get('room')?.toUpperCase() ?? null;
+  if (incoming !== null || invite !== null) {
+    // Edited as text, so that the other parameters stay exactly as they were.
+    const rest = withoutChallenge(location.search).replace(/^\?/, '').split('&').filter((p) => p && !p.startsWith('room='));
+    history.replaceState(history.state, '', location.pathname + (rest.length ? `?${rest.join('&')}` : '') + location.hash);
   }
   const { save } = loadSave();
   writeSave(save);
@@ -139,7 +144,36 @@ export async function startApp(root: HTMLElement) {
   const raiseKeys = new Set<string>();
   let raisePointer: number | null = null;
   let raisePad = false;
-  const tide = () => mode === 'endless' || mode === 'sprint' || mode === 'daily';
+  const versus = createVersus({
+    ui,
+    screen: () => screen,
+    show,
+    play(made) {
+      challenge = null;
+      ghost = null;
+      begin('versus', made);
+      setTheme('lowTide');
+      ui.setPim('idle', 'Send them something cold.');
+      play();
+    },
+    end,
+    score: () => session.state.score,
+    bestChain: () => session.bestChain,
+    incoming(count) {
+      session.receive(count);
+      ui.say(`${count} frozen tiles coming.`);
+    },
+    rivalBoard: (cells) => ui.rivalBoard(cells, worn(GLASS_LOOKS, save.settings.glass, save.progress)),
+    banner(text) {
+      ui.banner(text);
+      bannerTicks = BANNER_TICKS / 2;
+    },
+    tone: (name) => audio.play(name),
+  });
+  /** A match goes on behind its menus: nobody can hold the rival's tide still. */
+  const behindMenu = () => screen === 'paused' || screen === 'howto' || screen === 'settings' || screen === 'confirm';
+  const running = () => screen === 'playing' || (versus.playing && behindMenu());
+  const tide = () => mode === 'endless' || mode === 'sprint' || mode === 'daily' || mode === 'versus';
   const raiseHeld = () => tide() && (raiseKeys.size > 0 || raisePointer !== null || raisePad);
 
   function releaseHolds() {
@@ -168,8 +202,8 @@ export async function startApp(root: HTMLElement) {
       ui.newcomer(isNewcomer(save.progress), lessonStep(), TUTORIAL.length);
     }
     ui.show(next, focus);
-    wakeLock.set(next === 'playing');
-    if (next === 'paused') audio.pause();
+    wakeLock.set(next === 'playing' || versus.playing);
+    if (next === 'paused' && !versus.playing) audio.pause();
     else if (!document.hidden) audio.resume();
   }
 
@@ -405,11 +439,13 @@ export async function startApp(root: HTMLElement) {
     if (mode === 'puzzle') startPuzzle(puzzle!.id);
     else if (mode === 'tutorial') startStep(tutorial.index);
     else if (mode === 'daily') startDaily(daily.day);
-    else startRun(mode);
+    else if (mode !== 'versus') startRun(mode);
   }
 
   function quit(to: 'title' | 'puzzles' | 'daily' = 'title') {
-    const last = screen === 'challenge' ? 'daily' : mode;
+    const last = screen === 'challenge' ? 'daily' : ['versus', 'join', 'room'].includes(screen) ? 'versus' : mode;
+    versus.leave();
+    ui.banner(null);
     // Its screen opens on today anyway, so only an earlier tide needs remembering. pause() has kept the run.
     if (last === 'daily' && (screen === 'paused' || screen === 'over') && daily.day !== todayDay()) leftDaily = daily.day;
     challenge = null;
@@ -707,6 +743,14 @@ export async function startApp(root: HTMLElement) {
   }
 
   function pauseItems(): MenuItem[] {
+    if (versus.playing) {
+      return [
+        { action: 'resume', label: 'Resume' },
+        { action: 'howto', label: 'How to play' },
+        { action: 'settings', label: 'Settings' },
+        { action: 'quit', label: 'Leave match' },
+      ];
+    }
     const own: MenuItem[] =
       mode === 'puzzle'
         ? [
@@ -734,7 +778,7 @@ export async function startApp(root: HTMLElement) {
   function pause() {
     if (screen !== 'playing') return;
     keepRun();
-    ui.pauseMenu(pauseItems());
+    ui.pauseMenu(pauseItems(), versus.playing);
     show('paused');
   }
 
@@ -760,6 +804,8 @@ export async function startApp(root: HTMLElement) {
     else if (name === 'learn') startStep(isNewcomer(save.progress) ? lessonStep() : 0);
     else if (name === 'daily' || name === 'next-tide') openDaily();
     else if (name === 'next-puzzle') startPuzzle(`${DAILY_PREFIX}${todayDay()}`);
+    else if (name === 'versus-invite') void offer(`Poker Crash 🌊 Play me! Room ${versus.code}\n${location.origin}${location.pathname}?room=${versus.code}`);
+    else if (name.startsWith('versus') || name.startsWith('key-')) versus.action(name);
     else if (name === 'daily-play') startDaily(page.selected);
     else if (name === 'daily-calendar') quit('daily');
     else if (name === 'daily-share') void offer(dailyText(page.selected));
@@ -833,7 +879,11 @@ export async function startApp(root: HTMLElement) {
     else if (screen === 'looks') show('title', 'looks');
     else if (screen === 'records') show('title', 'records');
     else if (screen === 'daily') show('title', 'daily');
-    else if (screen === 'challenge') quit();
+    else if (screen === 'challenge' || screen === 'versus') quit();
+    else if (screen === 'join' || screen === 'room') {
+      versus.leave();
+      versus.action('versus');
+    }
     else if (screen === 'paused') show('playing');
     else if (screen === 'over' && performance.now() - overAt >= RESULTS_GUARD_MS) {
       quit(mode === 'puzzle' ? 'puzzles' : 'title');
@@ -869,7 +919,8 @@ export async function startApp(root: HTMLElement) {
     } else if (action.type === 'confirm') ui.confirm();
     else if (action.type === 'back') {
       audio.play('menuBack');
-      back();
+      // The controller's B takes back a letter before it leaves the code.
+      if (!(pad && screen === 'join' && versus.erase())) back();
     }
   }
 
@@ -893,6 +944,9 @@ export async function startApp(root: HTMLElement) {
         instructionFor(step, device),
       );
       ui.setCanGoBack(tutorial.index > 0);
+    } else if (mode === 'versus') {
+      const incoming = incomingCount(state);
+      ui.hud({ score: state.score, level: state.level, chain: state.chain, best: 0, versus: { incoming, wins: versus.wins } });
     } else {
       const { bestEndless, bestSprint } = save.progress;
       const best = mode === 'daily' ? (save.progress.daily[daily.day]?.best ?? 0) : mode === 'sprint' ? bestSprint : bestEndless;
@@ -927,6 +981,13 @@ export async function startApp(root: HTMLElement) {
         }
         // A longer buzz the longer the chain.
         buzz(Math.min(60, 15 * event.chain));
+      } else if (event.type === 'attack') {
+        versus.attack(event.count);
+        ui.banner(`${event.count} sent!`);
+        bannerTicks = BANNER_TICKS / 2;
+      } else if (event.type === 'dropped') {
+        ui.say(`${event.ids.length} frozen tiles dropped on your board.`);
+        buzz(40);
       } else if (event.type === 'broken' || event.type === 'crashed') buzz(30);
       else if (event.type === 'dangerStarted') {
         ui.setPim('worried');
@@ -1029,13 +1090,18 @@ export async function startApp(root: HTMLElement) {
     audio.setIntensity(Math.max(height, Math.min(0.95, height + (state.chain - 1) * 0.25)));
     updateHud();
     for (const event of events) {
-      if (event.type === 'gameOver') (mode === 'daily' ? finishDaily : finishRun)(false);
+      if (event.type === 'gameOver' && mode === 'versus') {
+        recordFeats();
+        writeSave(save);
+        versus.topped();
+      } else if (event.type === 'gameOver') (mode === 'daily' ? finishDaily : finishRun)(false);
       else if (event.type === 'finished') {
         if (mode === 'puzzle') finishPuzzle(event.reason === 'solved');
         else (mode === 'daily' ? finishDaily : finishRun)(true);
       }
     }
     if (mode === 'tutorial' && screen === 'playing') judge(events);
+    if (mode === 'versus') versus.sync(state);
   }
 
   // Devices ------------------------------------------------------------------
@@ -1050,6 +1116,15 @@ export async function startApp(root: HTMLElement) {
   window.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     setDevice('keyboard');
+    if (screen === 'join') {
+      const letter = event.code.startsWith('Key') ? event.code.slice(3) : '';
+      if (event.code === 'Backspace' || (letter && CODE_LETTERS.includes(letter))) {
+        event.preventDefault();
+        if (letter) versus.letter(letter);
+        else versus.erase();
+        return;
+      }
+    }
     const where = context();
     if (where === 'game' && isRaiseKey(event.code)) {
       event.preventDefault();
@@ -1131,12 +1206,13 @@ export async function startApp(root: HTMLElement) {
       audio.pause();
     } else {
       refreshDay();
-      if (screen !== 'paused') audio.resume();
+      if (screen !== 'paused' || versus.playing) audio.resume();
     }
   });
   window.addEventListener('blur', () => {
     releaseHolds();
-    pause();
+    // A match cannot be paused, so looking away for a moment leaves the board up.
+    if (!versus.playing) pause();
   });
 
   // Another tab, or the installed app beside the browser, saved something. Take it up,
@@ -1181,9 +1257,10 @@ export async function startApp(root: HTMLElement) {
     if (rested) quality.idle(elapsed);
     rested = true;
     pollGamepads(now);
-    if (screen === 'playing' && !loopPaused) {
-      for (let n = accumulator.advance(elapsed); n > 0 && screen === 'playing'; n--) tick();
-    }
+    const counting = !versus.ready(now);
+    if (running() && !counting && !loopPaused) {
+      for (let n = accumulator.advance(elapsed); n > 0 && running(); n--) tick();
+    } else if (counting) accumulator.reset();
     const playing = screen === 'playing';
     ui.note('rotate', playing && !save.progress.rotateDismissed && rotateTicks > 0 && phoneOnItsSide.matches);
     ui.note('soundhint', playing && device === 'gamepad' && audio.status() === 'locked');
@@ -1214,7 +1291,10 @@ export async function startApp(root: HTMLElement) {
   setTheme('lowTide');
   setDevice(matchMedia('(pointer: coarse)').matches ? 'touch' : 'keyboard');
   refreshMenus();
-  if (incoming && incoming !== 'unknown') openChallenge(incoming);
+  if (invite !== null && isRoomCode(invite)) {
+    ui.setPim('idle', 'A friend is waiting. Join when you’re ready.');
+    versus.openJoin(invite);
+  } else if (incoming && incoming !== 'unknown') openChallenge(incoming);
   else {
     const fresh = isNewcomer(save.progress);
     const hello = fresh ? 'Hello! New here? I’ll show you the ropes.' : 'Hello! Mind the tide.';
@@ -1238,8 +1318,9 @@ export async function startApp(root: HTMLElement) {
     pauseLoop: (paused: boolean) => {
       loopPaused = paused;
     },
+    getRoom: () => versus.code,
     step: (ticks = 1) => {
-      for (let i = 0; i < ticks && screen === 'playing'; i++) tick();
+      for (let i = 0; i < ticks && running(); i++) tick();
     },
   };
 }

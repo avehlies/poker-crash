@@ -99,6 +99,13 @@ spec:
   rules:
     - http:
         paths:
+          - path: /ws
+            pathType: Exact
+            backend:
+              service:
+                name: versus
+                port:
+                  name: http
           - path: /
             pathType: Prefix
             backend:

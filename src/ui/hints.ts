@@ -1,7 +1,7 @@
 /** The one-line reminder of the controls that apply right now. */
 import type { Device } from '../input/types';
 
-export type PlayMode = 'endless' | 'sprint' | 'daily' | 'puzzle' | 'tutorial';
+export type PlayMode = 'endless' | 'sprint' | 'daily' | 'puzzle' | 'tutorial' | 'versus';
 
 export function hintText(device: Device, playing: boolean, mode: PlayMode, swell: boolean): string {
   const pointer = device === 'touch' || device === 'mouse';
@@ -11,7 +11,7 @@ export function hintText(device: Device, playing: boolean, mode: PlayMode, swell
     return device === 'touch' ? 'Tap to choose' : 'Click to choose';
   }
   const parts: string[] = [];
-  const tide = mode === 'endless' || mode === 'sprint' || mode === 'daily';
+  const tide = mode === 'endless' || mode === 'sprint' || mode === 'daily' || mode === 'versus';
   if (pointer) {
     parts.push('Drag a tile sideways');
     if (tide) parts.push('Hold Raise');

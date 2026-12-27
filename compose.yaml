@@ -1,4 +1,4 @@
-# Builds the game and serves it on http://<this machine>:8080.
+# Builds the game and its versus server, and serves them on http://<this machine>:8080.
 # Use compose.npm.yaml as well to join Nginx Proxy Manager's Docker network.
 services:
   poker-crash:
@@ -15,3 +15,17 @@ services:
       - no-new-privileges:true
     ports:
       - "${POKER_CRASH_PORT:-8080}:8080"
+
+  # Pairs two players for a versus match. Reached only through the site's /ws.
+  versus:
+    build:
+      context: .
+      target: versus
+    image: poker-crash-versus:local
+    container_name: poker-crash-versus
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

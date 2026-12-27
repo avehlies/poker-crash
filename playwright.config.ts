@@ -37,6 +37,8 @@ export default defineConfig({
     },
   ],
   webServer: [
+    // The versus server, which the preview servers pass /ws on to.
+    { command: 'npm run build:versus && npm run start:versus', url: 'http://localhost:8081/healthz', reuseExistingServer: false },
     site(4173, 'dist', ''),
     // Only scorePost.spec.ts uses this one. Its address is never reached: the tests answer for it.
     site(4174, 'node_modules/.cache/scores-site', 'https://scores.example.test/daily-scores'),

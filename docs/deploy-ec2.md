@@ -224,21 +224,24 @@ Then open https://pokercrash.com.
 
 1. Publishing a release runs the usual CI checks on the tagged commit.
    Pre-releases and drafts don't deploy.
-2. The workflow builds the `linux/arm64` image and pushes it to ECR, tagged with
-   the commit SHA. If that image is already there, it skips the build.
+2. The workflow builds two `linux/arm64` images, the site and the versus server,
+   and pushes them to ECR, tagged with the commit SHA and `versus-<sha>`. An image
+   that is already there is not built again.
 3. It uploads the rendered manifests and `poker-crash-deploy.sh` to
    `s3://poker-crash-deploy-…/releases/<sha>/`, and runs the script on the server
    through SSM.
-4. New pods start before old ones stop, so the site stays up.
-5. It checks `/healthz` through Cloudflare, then writes the SHA to
+4. New site pods start before old ones stop, so the site stays up. There is only
+   one versus pod, as rooms live in its memory: it is replaced, and matches in
+   play at that moment are lost.
+5. It checks `/healthz` and the `/ws` websocket through Cloudflare, then writes the SHA to
    `s3://…/current`. If the apply or the check fails, it goes back to the release
    that was live before, and the job still ends as failed.
 
 Players keep the old version until they have closed every tab of it, as the game
 works offline.
 
-**Rolling back:** run Deploy on an earlier tag. The last 10 images are kept, and
-an older one is rebuilt.
+**Rolling back:** run Deploy on an earlier tag. The last 10 images are kept (five
+releases, at two images each), and an older one is rebuilt.
 
 ```sh
 gh workflow run deploy.yml --repo avehlies/poker-crash --ref v1.0.0

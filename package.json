@@ -12,14 +12,17 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.core.json",
     "test": "vitest run",
     "e2e": "playwright test",
-    "build:intake": "vite build --config services/intake/vite.config.mjs"
+    "build:intake": "vite build --config services/intake/vite.config.mjs",
+    "build:versus": "vite build --config services/versus/vite.config.mjs",
+    "start:versus": "node dist-versus/index.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "fast-check": "5.0.1",
     "typescript": "7.1.2",
     "vite": "8.4.6",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "ws": "8.23.4"
   },
   "dependencies": {
     "pixi.js": "8.24.0"

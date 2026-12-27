@@ -119,7 +119,7 @@ In NPM, go to **Hosts > Proxy Hosts > Add Proxy Host**. On the **Details** tab:
 | Access List | Publicly Accessible |
 | Cache Assets | off, because the game sends its own cache rules |
 | Block Common Exploits | on |
-| Websockets Support | off, because the game doesn't use them |
+| Websockets Support | **on**, which versus matches need |
 
 On the **SSL** tab:
 

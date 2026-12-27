@@ -1,14 +1,16 @@
 import type { Settings } from '../app/save';
 import type { Device, Direction } from '../input/types';
-import { RANK_NAMES, SUIT_NAMES, type GlassId } from '../render/palette';
+import { GLASS, RANK_NAMES, SUIT_NAMES, type GlassId } from '../render/palette';
 import { drawTile } from '../render/tileArt';
+import { CODE_LENGTH } from '../versus/protocol';
+import { decodeBoard } from '../versus/snapshot';
 import { hintText, type PlayMode } from './hints';
 import { gridFocus } from './menuNav';
 import { PIM_LINES, pimSvg, type OutfitId, type PimMood } from './pim';
 import { PAGE, SWELL_COSTS } from './templates';
 import { formatTime } from './time';
 
-export type Screen = 'title' | 'howto' | 'settings' | 'confirm' | 'records' | 'looks' | 'puzzles' | 'daily' | 'challenge' | 'playing' | 'paused' | 'over';
+export type Screen = 'title' | 'versus' | 'join' | 'room' | 'howto' | 'settings' | 'confirm' | 'records' | 'looks' | 'puzzles' | 'daily' | 'challenge' | 'playing' | 'paused' | 'over';
 
 export interface Hud {
   score: number;
@@ -19,6 +21,8 @@ export interface Hud {
   target?: boolean;
   /** A ghost being raced; takes the place of `best`. */
   rival?: { who: string; score: number };
+  /** Versus: frozen tiles on their way, and games won (yours first). */
+  versus?: { incoming: number; wins: [number, number] };
 }
 
 /** A friend's challenge, before it is taken on. */
@@ -336,6 +340,7 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       root.dataset.mode = next;
       root.toggleAttribute('data-swell', withSwell);
       timer.hidden = next !== 'sprint' && next !== 'daily';
+      if (next !== 'versus') find('.stat.level dt').textContent = 'Level';
       hint();
     },
 
@@ -473,8 +478,10 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       setText('#challenge-rule', rule);
     },
 
-    hud({ score: points, level, chain, best, target, rival }: Hud) {
-      setText('.stat.best dt', rival ? rival.who : target ? 'To beat' : 'Best');
+    hud({ score: points, level, chain, best, target, rival, versus }: Hud) {
+      setText('.stat.level dt', versus ? 'Coming' : 'Level');
+      find('.stat.level').classList.toggle('lit', !!versus?.incoming);
+      setText('.stat.best dt', versus ? 'Wins' : rival ? rival.who : target ? 'To beat' : 'Best');
       const box = find('.stat.best');
       if (rival) box.dataset.race = points > rival.score ? 'ahead' : points < rival.score ? 'behind' : 'level';
       else delete box.dataset.race;
@@ -482,10 +489,60 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       if (points > score) pop(find('#score'));
       score = points;
       find('.stat.chain').classList.toggle('lit', chain > 1);
-      setText('#level', level);
+      setText('#level', versus ? versus.incoming : level);
       setText('#chain', chain > 1 ? `×${chain}` : '–');
       const gap = rival ? points - rival.score : 0;
-      setText('#best', rival ? `${rival.score}${gap ? (gap > 0 ? ' ▼' : ' ▲') : ''}` : best);
+      setText('#best', versus ? versus.wins.join('–') : rival ? `${rival.score}${gap ? (gap > 0 ? ' ▼' : ' ▲') : ''}` : best);
+    },
+
+    /** The other player's board, as last heard. */
+    rivalBoard(cells: string, glass: GlassId) {
+      const canvas = find<HTMLCanvasElement>('#rival canvas');
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const size = canvas.width / 6;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      decodeBoard(cells).forEach((cell, i) => {
+        if (!cell) return;
+        const x = (i % 6) * size;
+        const y = canvas.height - (Math.floor(i / 6) + 1) * size;
+        ctx.fillStyle = cell.coat === 'ice' ? '#d6f1ff' : cell.coat === 'kelp' ? '#4f8a3c' : (GLASS[glass][cell.rank]?.fill ?? '#fff');
+        ctx.beginPath();
+        ctx.roundRect(x + 1, y + 1, size - 2, size - 2, 3);
+        ctx.fill();
+      });
+    },
+
+    /** The code being typed, and what went wrong with it. */
+    joinCode(code: string, error = '') {
+      find('#join-slots').querySelectorAll('span').forEach((slot, i) => (slot.textContent = code[i] ?? ''));
+      find<HTMLButtonElement>('[data-action="versus-enter"]').disabled = code.length < CODE_LENGTH;
+      const note = find('#join-error');
+      note.hidden = !error;
+      setText('#join-error', error);
+    },
+
+    versusError(error: string) {
+      find('#versus-error').hidden = !error;
+      setText('#versus-error', error);
+    },
+
+    /** Your own room while it waits; an empty code is still on its way. */
+    room(code: string, state: string) {
+      setText('#room-code', code);
+      setText('#room-state', state);
+      find<HTMLButtonElement>('[data-action="versus-invite"]').disabled = !code;
+    },
+
+    /** The result's line, when the rival does something after the game. */
+    resultLine(line: string, rematch: { label: string; disabled: boolean } | null) {
+      setPim(pim || 'idle', line);
+      announce.textContent = line;
+      const button = find('#over-menu').querySelector<HTMLButtonElement>('[data-action="versus-rematch"]');
+      if (!button) return;
+      if (!rematch) return button.remove();
+      button.textContent = rematch.label;
+      button.disabled = rematch.disabled;
     },
 
     /** Bests and totals, under a heading for each group. */
@@ -627,7 +684,9 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       );
     },
 
-    pauseMenu(list: MenuItem[]) {
+    pauseMenu(list: MenuItem[], live = false) {
+      setText('#paused-title', live ? 'Menu' : 'Paused');
+      find('#paused-note').hidden = !live;
       buttons(find('#pause-menu'), list);
     },
 

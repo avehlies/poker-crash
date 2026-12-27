@@ -1,5 +1,6 @@
 /** Static markup of the page. All text here is the game's own. */
 
+import { CODE_LENGTH, CODE_LETTERS } from '../versus/protocol';
 import { LOGO } from './logo';
 
 const keeper = (where: string) =>
@@ -59,6 +60,7 @@ const TIPS: [string, string][] = [
   ['Swell', 'Clearing fills it. Break (200) removes a tile, Slow (350) holds the tide for 8 seconds, Crash (1000) washes away two rows.'],
   ['Kelp and ice', 'Kelp holds a tile still and ice keeps it out of hands, until a hand clears right beside it.'],
   ['Storm Drain', 'Every so often the tide surges.'],
+  ['Versus', 'Four or five of a kind, flushes and bigger hands, two hands at once and chains send frozen tiles to your rival. What you send first cancels what is coming for you.'],
 ];
 
 const tips = TIPS.map(([term, text]) => `<div><dt>${term}</dt><dd>${text}</dd></div>`).join('');
@@ -68,6 +70,7 @@ const stat = (id: string, name: string) => `<div class="stat ${id}"><dt>${name}<
 export const PAGE = `
 <header class="hud">
   <div class="pim-slot" id="pim-hud"></div>
+  <figure id="rival" aria-label="Your rival’s board"><canvas width="96" height="192"></canvas><figcaption>Rival</figcaption></figure>
   <dl>${stat('score', 'Score')}${stat('level', 'Level')}${stat('chain', 'Chain')}${stat('best', 'Best')}</dl>
   <div class="status">
     <p class="pim-line"></p>
@@ -111,8 +114,35 @@ export const PAGE = `
        ${button('puzzles', 'Puzzles<small id="puzzles-line" aria-hidden="true">New daily puzzle</small>')}${button('learn', '<span id="learn-name">Learn</span><small id="learn-line" hidden>Eight short steps, no timer</small>', ' id="learn"')}
        ${button('howto', 'How to play')}${button('settings', 'Settings')}
        ${button('looks', 'Looks')}${button('records', 'Records')}
+       ${button('versus', 'Versus<small>Play a friend</small>')}
      </div>
      <p class="best-line"></p>`,
+  )}
+  ${panel(
+    'versus',
+    'Versus',
+    `<h2>Versus</h2>
+     <p>Play a friend, each on your own screen. Big hands and chains drop frozen tiles on the other board. Last one above the tide wins.</p>
+     <p id="versus-error" role="alert" hidden></p>
+     <div class="menu">${button('versus-create', 'Create a room', ' class="lead"')}${button('versus-join', 'Join a room')}${button('back', 'Back')}</div>`,
+  )}
+  ${panel(
+    'join',
+    'Join a room',
+    `<h2>Join a room</h2>
+     <p id="join-slots" class="code" aria-live="polite">${'<span></span>'.repeat(CODE_LENGTH)}</p>
+     <p id="join-error" role="alert" hidden></p>
+     <div class="keypad">${[...CODE_LETTERS].map((l) => button(`key-${l}`, l)).join('')}</div>
+     <div class="menu">${button('versus-enter', 'Join', ' class="lead" disabled')}${button('key-delete', 'Delete')}${button('back', 'Back')}</div>`,
+  )}
+  ${panel(
+    'room',
+    'Your room',
+    `<h2>Your room</h2>
+     <p id="room-code" class="code" aria-live="polite"></p>
+     <p id="room-state" aria-live="polite"></p>
+     <div class="menu">${button('versus-invite', 'Send invite', ' class="lead" disabled')}${button('back', 'Cancel')}</div>
+     <div class="shared"></div>`,
   )}
   ${panel(
     'howto',
@@ -178,7 +208,7 @@ export const PAGE = `
      </div>
      ${button('back', 'Back')}`,
   )}
-  ${panel('paused', 'Paused', `<h2>Paused</h2><div class="menu" id="pause-menu"></div>
+  ${panel('paused', 'Paused', `<h2 id="paused-title">Paused</h2><p id="paused-note" hidden>The tide keeps rising while this is open.</p><div class="menu" id="pause-menu"></div>
      <table class="cheatsheet"><caption>Hands</caption><tbody>${handRows}</tbody></table>`)}
   ${panel(
     'over',

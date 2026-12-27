@@ -7,7 +7,9 @@ test('controller only: settings, puzzle 1, Swell, pause and game over', async ({
   await addPad(page);
   await open(page);
 
-  // Settings, with a slider, from the title grid: up from the lead button wraps to Looks, then the row above.
+  // Settings, with a slider, from the title grid: up from the lead button wraps to Versus, then the rows above.
+  await press(page, 'up');
+  await expect(page.getByRole('button', { name: 'Versus Play a friend' })).toBeFocused();
   await press(page, 'up');
   await expect(page.getByRole('button', { name: 'Looks' })).toBeFocused();
   await press(page, 'up');

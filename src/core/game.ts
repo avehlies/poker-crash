@@ -1,6 +1,8 @@
+import { ATTACK_DELAY, attackFor, MAX_ATTACK, MAX_INCOMING } from './attack';
 import { createConfig, RANK_COUNT, ROW_UNITS, SUIT_COUNT, twistAt, type GameConfig } from './config';
 import { dealNewRow } from './deal';
 import { findHands } from './hands';
+import { randomInt } from './rng';
 import { levelFor, scoreHands } from './scoring';
 import type { Command, GameEvent, GameState, Layout, LayoutCell, Position, SwellAction, Tile } from './types';
 
@@ -33,6 +35,8 @@ export function createGame(seed: number, config: GameConfig = createConfig(), la
     over: false,
     finished: null,
   };
+  // A stream of its own, so that attacks never change the rows both players are dealt.
+  if (config.versus) state.incoming = { waiting: [], rng: (seed ^ 0x5ea91a55) >>> 0 };
   if (layout) placeLayout(state, layout);
   else for (let i = 0; i < config.initialRows; i++) pushRow(state, dealNewRow(state, false));
   if (config.tide) state.nextRow = dealNewRow(state);
@@ -116,6 +120,7 @@ export function step(state: GameState, commands: readonly Command[] = []): GameE
   else for (const command of commands) applyCommand(state, command, events);
   advanceMoves(state);
   advanceLocks(state, events);
+  dropIncoming(state, events);
   applyGravity(state, events);
   matchHands(state, events);
   endChain(state, events);
@@ -161,6 +166,60 @@ function applyCommand(state: GameState, command: Command, events: GameEvent[]): 
   else if (command.type === 'break') applyBreak(state, command, events);
   else if (command.type === 'slow') applySlow(state, events);
   else if (command.type === 'crash') applyCrash(state, events);
+  else if (command.type === 'receive') applyReceive(state, command.count);
+}
+
+/** Frozen tiles waiting to drop on this board. */
+export const incomingCount = (state: GameState) => state.incoming?.waiting.reduce((sum, a) => sum + a.count, 0) ?? 0;
+
+function applyReceive(state: GameState, count: number): void {
+  if (!state.incoming || !Number.isInteger(count) || count < 1) return;
+  const taken = Math.min(count, MAX_ATTACK, MAX_INCOMING - incomingCount(state));
+  if (taken > 0) state.incoming.waiting.push({ count: taken, timer: ATTACK_DELAY });
+}
+
+/** Uses an attack to cancel what is waiting; returns what is left to send. */
+function cancelIncoming(state: GameState, count: number): number {
+  const waiting = state.incoming!.waiting;
+  let left = count;
+  while (left > 0 && waiting.length > 0) {
+    const used = Math.min(left, waiting[0]!.count);
+    left -= used;
+    if ((waiting[0]!.count -= used) === 0) waiting.shift();
+  }
+  return left;
+}
+
+/**
+ * Attacks that have waited long enough appear in empty cells of the top row and
+ * fall from there. They hold while a hand is washing away, and whatever does not
+ * fit waits for room.
+ */
+function dropIncoming(state: GameState, events: GameEvent[]): void {
+  const incoming = state.incoming;
+  if (!incoming || incoming.waiting.length === 0) return;
+  for (const attack of incoming.waiting) if (attack.timer > 0) attack.timer--;
+  if (state.board.some((tile) => tile?.phase === 'lock')) return;
+  const { columns, rows, hangTicks } = state.config;
+  const first = (rows - 1) * columns;
+  const free = Array.from({ length: columns }, (_, col) => first + col).filter((i) => !state.board[i]);
+  const ids: number[] = [];
+  while (free.length > 0 && incoming.waiting[0]?.timer === 0) {
+    const [at] = free.splice(randomInt(incoming, free.length), 1) as [number];
+    const tile: Tile = {
+      id: state.nextId++,
+      rank: randomInt(incoming, RANK_COUNT),
+      suit: randomInt(incoming, SUIT_COUNT),
+      coat: 'ice',
+      phase: 'hang',
+      timer: hangTicks,
+      chain: false,
+    };
+    state.board[at] = tile;
+    ids.push(tile.id);
+    if (--incoming.waiting[0].count === 0) incoming.waiting.shift();
+  }
+  if (ids.length > 0) events.push({ type: 'dropped', ids });
 }
 
 /** Swell is out of play in puzzles. */
@@ -351,6 +410,10 @@ function matchHands(state: GameState, events: GameEvent[]): void {
       gainSwell(state, state.config.swellChainBonus * (state.chain - 1), events);
     }
     events.push({ type: 'matched', hands: matched, chain: state.chain });
+    if (state.incoming) {
+      const count = cancelIncoming(state, attackFor(matched, state.chain));
+      if (count > 0) events.push({ type: 'attack', count });
+    }
     for (const { cells } of hands) {
       for (const { col, row } of cells) {
         const tile = state.board[row * columns + col] as Tile;

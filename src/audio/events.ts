@@ -18,6 +18,7 @@ const SIMPLE: Record<string, EffectName> = {
   landed: 'land',
   moved: 'slide',
   cleared: 'clear',
+  dropped: 'surgeWarning',
   rowAdded: 'rowRise',
   levelUp: 'levelUp',
   broken: 'break',

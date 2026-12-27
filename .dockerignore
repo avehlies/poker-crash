@@ -2,6 +2,7 @@
 .github
 node_modules
 dist
+dist-versus
 coverage
 test-results
 playwright-report

@@ -5,9 +5,13 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - web.yaml
+  - versus.yaml
 images:
   # A placeholder, not a real tag: the Deploy workflow always replaces it, and a render that skips that step ends
   # in ImagePullBackOff instead of quietly running a `latest` image.
   - name: poker-crash
+    newName: poker-crash
+    newTag: set-by-deploy-workflow
+  - name: poker-crash-versus
     newName: poker-crash
     newTag: set-by-deploy-workflow

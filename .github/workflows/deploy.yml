@@ -51,6 +51,8 @@ jobs:
       AWS_REGION: ${{ vars.AWS_REGION }}
       SHA: ${{ github.sha }}
       IMAGE: ${{ vars.ECR_REPOSITORY_URL }}:${{ github.sha }}
+      # The versus server shares the repository, told apart by its tag.
+      VERSUS_IMAGE: ${{ vars.ECR_REPOSITORY_URL }}:versus-${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -70,8 +72,31 @@ jobs:
             echo "Image for $SHA already in ECR; skipping the build."
           fi
 
+      - name: Check for an existing versus image
+        id: existing_versus
+        run: |
+          if aws ecr describe-images --repository-name poker-crash --image-ids imageTag="versus-$SHA" >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        if: steps.existing.outputs.found != 'true'
+        if: steps.existing.outputs.found != 'true' || steps.existing_versus.outputs.found != 'true'
+
+      - name: Build the arm64 versus image
+        if: steps.existing_versus.outputs.found != 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/arm64
+          target: versus
+          load: true
+          tags: poker-crash-versus:build
+
+      - name: Push the versus image to ECR
+        if: steps.existing_versus.outputs.found != 'true'
+        run: |
+          docker tag poker-crash-versus:build "$VERSUS_IMAGE"
+          docker push "$VERSUS_IMAGE"
 
       # Loaded into the local Docker daemon, then tagged and pushed below.
       - name: Build the arm64 image
@@ -132,7 +157,8 @@ jobs:
       - name: Render and upload the release
         run: |
           cd deploy/k3s/base
-          kustomize edit set image "poker-crash=${{ vars.ECR_REPOSITORY_URL }}:$SHA"
+          kustomize edit set image "poker-crash=${{ vars.ECR_REPOSITORY_URL }}:$SHA" \
+            "poker-crash-versus=${{ vars.ECR_REPOSITORY_URL }}:versus-$SHA"
           mkdir -p "$RUNNER_TEMP/release"
           kustomize build . > "$RUNNER_TEMP/release/manifests.yaml"
           cp ../host/poker-crash-deploy.sh "$RUNNER_TEMP/release/"
@@ -158,6 +184,22 @@ jobs:
             sleep 5
           done
           echo "Last seen: /healthz returned '$health' (wanted 200)" >&2
+          exit 1
+
+      - name: Check the versus server
+        run: |
+          # A plain request to a websocket address is turned away by the server itself, which shows the way in works.
+          for _ in $(seq 12); do
+            code=$(curl -s -o /dev/null -m 10 --http1.1 -w '%{http_code}' \
+              -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+              -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$SITE_URL/ws" || true)
+            if [ "$code" = "101" ]; then
+              echo "$SITE_URL/ws upgrades"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Last seen: /ws returned '$code' (wanted 101)" >&2
           exit 1
 
       # Only now does `current` move, so a release that failed to apply or verify is never recorded as live.

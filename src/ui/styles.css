@@ -379,6 +379,7 @@ td:last-child { text-align: right; white-space: nowrap; }
   #app[data-swell] .controls { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 6px; }
   #app[data-swell] .controls button { min-height: 66px; }
   #app[data-swell] .controls .hint, #app[data-swell] .swell-meter { grid-column: 1 / -1; }
+  #app[data-swell][data-mode='versus'] .controls #raise,
   #app[data-swell][data-mode='endless'] .controls #raise, #app[data-swell][data-mode='sprint'] .controls #raise,
   #app[data-swell][data-mode='daily'] .controls #raise,
   #app[data-swell] .controls #pause { grid-column: 1 / -1; min-height: 46px; }
@@ -419,6 +420,33 @@ td:last-child { text-align: right; white-space: nowrap; }
 #app:not([data-screen='playing']) .note { visibility: hidden; }
 
 #app[data-hand='left'] .controls { flex-direction: row-reverse; }
+
+/* Versus: the rival's board stands where Pim does, and the screens before a match. */
+#rival { display: none; grid-area: pim; margin: 0; flex-direction: column; align-items: center; gap: 1px; }
+#rival canvas { width: 48px; height: 96px; background: rgba(2, 18, 28, 0.75); border: 1.5px solid var(--rim); border-radius: 5px; }
+#rival figcaption { font-size: 0.6rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--quiet); }
+#app[data-mode='versus'] #rival { display: flex; }
+#app[data-mode='versus'] #pim-hud { display: none; }
+#app:not([data-screen='playing']) #rival { visibility: hidden; }
+#app[data-mode='versus'] .hud .stat.level { display: flex; }
+.hud .stat.level.lit :is(dt, dd) { color: var(--warm); }
+.code { font-size: 2.6rem; font-weight: 900; letter-spacing: 0.25em; text-indent: 0.25em; min-height: 1.4em; color: var(--warm); }
+#join-slots { display: flex; justify-content: center; gap: 8px; letter-spacing: 0; text-indent: 0; }
+#join-slots span { width: 1.3em; line-height: 1.3; border-bottom: 3px solid var(--edge); }
+.panel:is([data-screen='versus'], [data-screen='room']) .menu { grid-template-columns: 1fr; }
+.keypad { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.keypad button { min-height: 44px; padding: 0; }
+#versus-error, #join-error { font-weight: 700; color: var(--warm); }
+@media (min-aspect-ratio: 1/1) {
+  #rival { order: 0; align-self: center; }
+  #rival canvas { width: 96px; height: 192px; }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) {
+  #rival canvas { width: 48px; height: 96px; }
+  .keypad { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .panel[data-screen='join'] { width: min(100%, 620px); }
+  .code { font-size: 1.8rem; }
+}
 
 /* HUD per mode. */
 #coach { display: none; }
