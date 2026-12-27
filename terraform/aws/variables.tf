@@ -1,6 +1,6 @@
 variable "aws_account_id" {
   type        = string
-  description = "Poker Crash's own AWS account. Terraform refuses to run with credentials for any other account."
+  description = "The AWS account, shared with bringo. Terraform refuses to run with credentials for any other account."
 
   validation {
     condition     = can(regex("^[0-9]{12}$", var.aws_account_id))

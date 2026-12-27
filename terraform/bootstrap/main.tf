@@ -1,5 +1,5 @@
-# One-time setup, run with local state: the S3 bucket that holds aws/'s state, plus a monthly
-# budget alert for the whole account. See docs/deploy-ec2.md.
+# One-time setup, run with local state: the S3 bucket that holds aws/'s state. No budget: the
+# account is shared with bringo, whose budgets already cover all of it. See docs/deploy-ec2.md.
 terraform {
   required_version = ">= 1.10"
   required_providers {
@@ -63,38 +63,5 @@ resource "aws_s3_bucket_lifecycle_configuration" "tfstate" {
     noncurrent_version_expiration {
       noncurrent_days = 30
     }
-  }
-}
-
-# Emails when the month's actual spend passes 80% and 100% of the limit, and when AWS forecasts it will.
-resource "aws_budgets_budget" "monthly" {
-  name         = "poker-crash-monthly"
-  budget_type  = "COST"
-  limit_amount = tostring(var.monthly_budget_usd)
-  limit_unit   = "USD"
-  time_unit    = "MONTHLY"
-
-  notification {
-    comparison_operator        = "GREATER_THAN"
-    threshold                  = 80
-    threshold_type             = "PERCENTAGE"
-    notification_type          = "ACTUAL"
-    subscriber_email_addresses = [var.budget_email]
-  }
-
-  notification {
-    comparison_operator        = "GREATER_THAN"
-    threshold                  = 100
-    threshold_type             = "PERCENTAGE"
-    notification_type          = "ACTUAL"
-    subscriber_email_addresses = [var.budget_email]
-  }
-
-  notification {
-    comparison_operator        = "GREATER_THAN"
-    threshold                  = 100
-    threshold_type             = "PERCENTAGE"
-    notification_type          = "FORECASTED"
-    subscriber_email_addresses = [var.budget_email]
   }
 }

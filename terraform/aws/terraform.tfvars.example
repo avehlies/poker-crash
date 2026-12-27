@@ -1,5 +1,5 @@
 # Copy to terraform.tfvars (gitignored).
-aws_account_id     = "123456789012" # Poker Crash's own account
+aws_account_id     = "123456789012" # the account bringo runs in
 cloudflare_zone_id = "0123456789abcdef0123456789abcdef" # Cloudflare dashboard → pokercrash.com → Overview → API
 # region        = "us-east-2"
 # domain        = "pokercrash.com"

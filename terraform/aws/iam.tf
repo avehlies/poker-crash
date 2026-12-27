@@ -62,9 +62,10 @@ resource "aws_iam_instance_profile" "k3s" {
 }
 
 # --- GitHub Actions (OIDC, no stored keys) ---------------------------------------------------------------
-resource "aws_iam_openid_connect_provider" "github" {
-  url            = "https://token.actions.githubusercontent.com"
-  client_id_list = ["sts.amazonaws.com"]
+# An account holds only one GitHub OIDC provider, and bringo-terraform owns it. Looked up, never managed here, so
+# destroying this stack can't remove it from under bringo.
+data "aws_iam_openid_connect_provider" "github" {
+  url = "https://token.actions.githubusercontent.com"
 }
 
 # Only jobs in this repo's `production` environment can assume the role. GitHub names the repo in the token's
@@ -81,7 +82,7 @@ data "aws_iam_policy_document" "github_assume" {
     actions = ["sts:AssumeRoleWithWebIdentity"]
     principals {
       type        = "Federated"
-      identifiers = [aws_iam_openid_connect_provider.github.arn]
+      identifiers = [data.aws_iam_openid_connect_provider.github.arn]
     }
     condition {
       test     = "StringEquals"
