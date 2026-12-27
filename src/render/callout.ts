@@ -1,0 +1,124 @@
+/*
+ * The big words high on the board: a chain as it grows, and the grand hands.
+ * They sit above the usual stack, so the labels on the tiles stay readable.
+ */
+import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
+import type { GameEvent } from '../core';
+import type { Layout } from './layout';
+
+const HOLD_MS = 1500;
+const FADE_MS = 280;
+const POP_MS = 240;
+const EDGE_MS = 520;
+/** Gold, then coral, then pink as a chain climbs. */
+const HEAT = [0xffe08a, 0xffb224, 0xff8f66, 0xff6f9c] as const;
+
+export interface Banner {
+  title: string;
+  detail: string;
+  /** 0 to 3: how much of a fuss to make. */
+  heat: number;
+}
+
+/**
+ * Follows a chain across ticks and says what deserves a callout. Points are
+ * those of every hand since the chain began.
+ */
+export function createTally() {
+  let points = 0;
+  return {
+    reset() {
+      points = 0;
+    },
+    read(events: readonly GameEvent[], chain: number): Banner | null {
+      let banner: Banner | null = null;
+      for (const event of events) {
+        if (event.type === 'matched') {
+          if (event.chain === 1) points = 0;
+          let best = 0;
+          for (const hand of event.hands) {
+            points += hand.points;
+            best = Math.max(best, hand.points / Math.max(1, hand.multiplier));
+          }
+          if (event.chain > 1) {
+            banner = { title: `Chain ×${event.chain}`, detail: `+${points}`, heat: Math.min(3, event.chain - 2) };
+          } else if (best >= 1500) {
+            banner = { title: best >= 10000 ? 'Royal flush!' : 'Straight!', detail: `+${points}`, heat: best >= 10000 ? 3 : 2 };
+          }
+        }
+      }
+      // A first match leaves the last chain's points behind.
+      if (chain === 1 && events.some((e) => e.type === 'chainEnded')) points = 0;
+      return banner;
+    },
+  };
+}
+
+export function createCallout(glow: Texture, words: (color: number) => Text) {
+  const box = new Container();
+  const halo = new Sprite(glow);
+  halo.anchor.set(0.5);
+  halo.blendMode = 'add';
+  const title = words(0xffffff);
+  const detail = words(0xffffff);
+  box.addChild(halo, title, detail);
+  box.visible = false;
+  /** A lit frame around the board. */
+  const edge = new Graphics();
+  edge.blendMode = 'add';
+  edge.visible = false;
+
+  let age = 0;
+  let left = 0;
+  let flash = 0;
+  let size = 1;
+
+  return {
+    box,
+    edge,
+
+    show(banner: Banner, layout: Layout) {
+      const { cell, x, y, width, height } = layout;
+      const color = HEAT[banner.heat] ?? HEAT[0];
+      title.text = banner.title;
+      title.style.fontSize = Math.round(cell * (0.72 + banner.heat * 0.08));
+      title.style.fill = color;
+      detail.text = banner.detail;
+      detail.style.fontSize = Math.round(cell * 0.46);
+      title.position.set(0, -cell * 0.22);
+      detail.position.set(0, cell * 0.44);
+      halo.tint = color;
+      halo.setSize(width * 1.2, cell * 2.6);
+      box.position.set(x + width / 2, y + cell * 2.1);
+      // Never wider than the board.
+      size = Math.min(1, (width * 0.94) / Math.max(1, title.width));
+      edge
+        .clear()
+        .roundRect(x, y, width, height, cell * 0.3)
+        .stroke({ color, width: cell * (0.1 + banner.heat * 0.03) });
+      age = 0;
+      left = HOLD_MS;
+      flash = EDGE_MS;
+    },
+
+    clear() {
+      left = flash = 0;
+      box.visible = edge.visible = false;
+    },
+
+    update(elapsed: number, reduced: boolean) {
+      age += elapsed;
+      left = Math.max(0, left - elapsed);
+      flash = Math.max(0, flash - elapsed);
+      box.visible = left > 0;
+      edge.visible = flash > 0;
+      edge.alpha = (flash / EDGE_MS) * (reduced ? 0.4 : 0.9);
+      if (!box.visible) return;
+      const t = Math.min(1, age / POP_MS);
+      const pop = reduced ? 1 : 1 + 0.45 * (1 - t) * (1 - t) - 0.5 * Math.max(0, 1 - t * 4);
+      box.scale.set(size * pop);
+      box.alpha = Math.min(1, left / FADE_MS);
+      halo.alpha = 0.16 + 0.3 * (1 - t);
+    },
+  };
+}
