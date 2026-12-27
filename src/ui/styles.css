@@ -701,6 +701,12 @@ button.lead:active:not(:disabled) small { color: var(--deep); }
   .panel[data-screen='howto'] { padding: 14px 10px; }
 }
 
+/* Narrow phones: six puzzles to a row, so a group of six is not split. */
+@media (max-width: 400px) {
+  .puzzle-row { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
+}
+.panel[data-screen='settings'] .menu > [data-action='back'] { grid-column: 1 / -1; }
+
 /* Big screens: a coach that can be read from a chair. */
 @media (min-aspect-ratio: 1/1) and (min-width: 1000px) and (min-height: 600px) {
   #coach { gap: 8px; padding: 14px; }
