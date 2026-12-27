@@ -122,6 +122,16 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
   const timer = find('#timer');
   let pim = '';
   let swell = -1;
+  let score = 0;
+  let motion: Settings['reducedMotion'] = 'system';
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  /** Whether the interface may animate: the game's setting wins over the system's. */
+  const liven = () => root.toggleAttribute('data-lively', motion === 'off' || (motion === 'system' && !calm.matches));
+  calm.addEventListener('change', liven);
+
+  /** Restarts the pop without forcing a layout. */
+  const pop = (element: HTMLElement) => (element.dataset.pop = element.dataset.pop === 'a' ? 'b' : 'a');
 
   function setPim(mood: PimMood, line: string = PIM_LINES[mood]) {
     if (pim !== mood) {
@@ -364,9 +374,12 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       setText('#challenge-rule', rule);
     },
 
-    hud({ score, level, chain, best, target }: Hud) {
+    hud({ score: points, level, chain, best, target }: Hud) {
       setText('.stat.best dt', target ? 'To beat' : 'Best');
-      setText('#score', score);
+      setText('#score', points);
+      if (points > score) pop(find('#score'));
+      score = points;
+      find('.stat.chain').classList.toggle('lit', chain > 1);
       setText('#level', level);
       setText('#chain', chain > 1 ? `×${chain}` : '–');
       setText('#best', best);
@@ -381,6 +394,10 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
     },
 
     lastHand(text: string) {
+      const pill = find('#last-hand');
+      // The first hand surfaces; the ones after it pop.
+      if (!text) delete pill.dataset.pop;
+      else if (pill.textContent && pill.textContent !== text) pop(pill);
       setText('#last-hand', text);
     },
 
@@ -399,6 +416,9 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       find('[data-action="fullscreen"]').hidden = !fullscreen;
       root.dataset.hand = settings.hand;
       root.toggleAttribute('data-still', settings.reducedMotion === 'on');
+      root.toggleAttribute('data-contrast', settings.highContrast);
+      motion = settings.reducedMotion;
+      liven();
     },
 
     puzzles(cards: readonly PuzzleCard[]) {
