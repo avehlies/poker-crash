@@ -229,7 +229,7 @@ describe('slider', () => {
     state.board[1]!.phase = 'lock';
     const slide = { id: state.board[0]!.id, target: 3 };
     expect(advanceSlide(state, { ...slide, held: true })).toEqual({ command: null, done: false });
-    expect(advanceSlide(state, slide).done).toBe(true);
+    expect(advanceSlide(state, slide)).toEqual({ command: null, done: true, blocked: 1 });
   });
 
   it('stops at kelp and when the moves are spent', () => {
@@ -238,7 +238,7 @@ describe('slider', () => {
     const slide = { id, target: 4 };
     expect(advanceSlide(state, slide).command).not.toBeNull();
     state.board[1]!.coat = 'kelp';
-    expect(advanceSlide(state, slide)).toEqual({ command: null, done: true });
+    expect(advanceSlide(state, slide)).toEqual({ command: null, done: true, blocked: 1 });
     state.board[1]!.coat = null;
     state.board[0]!.coat = 'kelp';
     expect(advanceSlide(state, slide).done).toBe(true);

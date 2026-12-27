@@ -8,6 +8,7 @@ export type EffectName =
   | 'cursor'
   | 'slide'
   | 'land'
+  | 'blocked'
   | 'chain'
   | 'clear'
   | 'break'
@@ -88,6 +89,16 @@ export const EFFECTS: Record<EffectName, Effect> = {
     },
   },
   land: { voices: 3, gap: 0.05, seconds: 0.14, render: (c) => blip(c, 210, 110, 0.09, 0.32) },
+  // A dull double knock: that tile is not going anywhere.
+  blocked: {
+    voices: 1,
+    gap: 0.12,
+    seconds: 0.18,
+    render: (c) => {
+      blip(c, 150, 100, 0.06, 0.3, 0, 'triangle');
+      blip(c, 130, 90, 0.07, 0.24, 0.07, 'triangle');
+    },
+  },
   kind: { voices: 3, gap: 0.04, seconds: 0.6, render: (c) => run(c, [0, 2, 4], 0.06, 0.35, 0.18) },
   flush: {
     voices: 3,

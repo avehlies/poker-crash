@@ -832,6 +832,10 @@ export async function startApp(root: HTMLElement) {
     const events = session.tick(raiseHeld());
     const { state } = session;
     scene.sync(state, events);
+    if (session.blocked) {
+      scene.bump(session.blocked.id, session.blocked.dir);
+      audio.play('blocked');
+    }
     audio.handleEvents(events);
     react(events);
     if (challenge && !passed && state.score > challenge.score) {
@@ -845,7 +849,9 @@ export async function startApp(root: HTMLElement) {
     if (rotateTicks > 0) rotateTicks--;
     let highest = state.board.length - 1;
     while (highest >= 0 && !state.board[highest]) highest--;
-    audio.setIntensity(tide() ? (Math.floor(highest / state.config.columns) + 1) / state.config.rows : 0);
+    const height = tide() ? (Math.floor(highest / state.config.columns) + 1) / state.config.rows : 0;
+    // A chain brings in more of the band, short of the level that means danger.
+    audio.setIntensity(Math.max(height, Math.min(0.95, height + (state.chain - 1) * 0.25)));
     updateHud();
     for (const event of events) {
       if (event.type === 'gameOver') (mode === 'daily' ? finishDaily : finishRun)(false);
