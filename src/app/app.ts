@@ -17,6 +17,7 @@ import { vibrate } from './feedback';
 import { challengeView, outcome } from './challengeView';
 import { earnedLooks, GLASS_LOOKS, OUTFIT_LOOKS, worn } from './looks';
 import { createAccumulator } from './loop';
+import { ghostScore, recordPace } from './ghost';
 import { DAILY_PREFIX, dailyPuzzle, puzzleDayLine, puzzleShareText, type PuzzleDay } from './dailyPuzzle';
 import { BEST_HANDS } from './bestHand';
 import { newSeed } from './platform';
@@ -95,6 +96,9 @@ export async function startApp(root: HTMLElement) {
   let challenge: Challenge | null = null;
   /** Its score has been passed in this game. */
   let passed = false;
+  /** This run's score as it grows, and the ghost it is racing. */
+  let pace: number[] = [];
+  let ghost: { who: string; pace: readonly number[]; final: number } | null = null;
   /** What the results' share button sends; empty for no score. */
   let resultText = '';
   /** Goes up whenever what is on screen changes, so a late share says nothing. */
@@ -312,6 +316,17 @@ export async function startApp(root: HTMLElement) {
       ...(next === 'endless' ? { twistByLevel: [...TWISTS] } : { mode: 'sprint' }),
     });
     const seed = challenge ? challenge.seed : newSeed();
+    // Race the friend if the link brought their pace, else your own best.
+    const { bestSprint, bestEndless, sprintPace, endlessPace } = save.progress;
+    const own = next === 'sprint' ? { pace: sprintPace, final: bestSprint } : { pace: endlessPace, final: bestEndless };
+    pace = [];
+    ghost = challenge
+      ? challenge.pace
+        ? { who: 'Friend', pace: challenge.pace, final: challenge.score }
+        : null
+      : own.pace.length
+        ? { who: 'Best run', ...own }
+        : null;
     begin(next, createSession({ seed, config }));
     setTheme('lowTide');
     play();
@@ -479,14 +494,17 @@ export async function startApp(root: HTMLElement) {
     const runMode = mode === 'sprint' ? 'sprint' : 'endless';
     const key = runMode === 'sprint' ? 'bestSprint' : 'bestEndless';
     const beaten = score > save.progress[key];
-    if (beaten) save.progress[key] = score;
+    if (beaten) {
+      save.progress[key] = score;
+      save.progress[`${runMode}Pace`] = [...pace];
+    }
     const best = save.progress[key];
     const chain = session.bestChain > 1 ? `×${session.bestChain}` : '–';
     const title = sprintDone ? 'Time!' : 'The tide won';
     resultText =
       score > 0
         ? textFor(
-            { mode: runMode, seed: session.replay.seed, score },
+            { mode: runMode, seed: session.replay.seed, score, pace },
             { hand: session.bestHand, chain: session.bestChain, stretches: session.survived },
           )
         : '';
@@ -845,7 +863,12 @@ export async function startApp(root: HTMLElement) {
     } else {
       const { bestEndless, bestSprint } = save.progress;
       const best = mode === 'daily' ? (save.progress.daily[daily.day]?.best ?? 0) : mode === 'sprint' ? bestSprint : bestEndless;
+      const rival =
+        ghost && (mode === 'sprint' || mode === 'endless')
+          ? { who: ghost.who, score: ghostScore(ghost.pace, mode, state.tick, ghost.final) }
+          : undefined;
       ui.hud({
+        rival,
         score: state.score,
         level: state.level,
         chain: state.chain,
@@ -919,6 +942,7 @@ export async function startApp(root: HTMLElement) {
     const moves = session.state.moves;
     const events = session.tick(raiseHeld());
     const { state } = session;
+    if (mode === 'sprint' || mode === 'endless') recordPace(pace, mode, state.tick, state.score);
     // Counted as they are made, so that resets and reloads cannot take them back.
     if (mode === 'puzzle' && puzzleDay && state.moves > moves) {
       const record = puzzleRecord(puzzleDay.day);

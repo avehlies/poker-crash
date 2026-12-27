@@ -17,6 +17,8 @@ export interface Hud {
   best: number;
   /** `best` is a friend's score. */
   target?: boolean;
+  /** A ghost being raced; takes the place of `best`. */
+  rival?: { who: string; score: number };
 }
 
 /** A friend's challenge, before it is taken on. */
@@ -469,15 +471,19 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       setText('#challenge-rule', rule);
     },
 
-    hud({ score: points, level, chain, best, target }: Hud) {
-      setText('.stat.best dt', target ? 'To beat' : 'Best');
+    hud({ score: points, level, chain, best, target, rival }: Hud) {
+      setText('.stat.best dt', rival ? rival.who : target ? 'To beat' : 'Best');
+      const box = find('.stat.best');
+      if (rival) box.dataset.race = points > rival.score ? 'ahead' : points < rival.score ? 'behind' : 'level';
+      else delete box.dataset.race;
       setText('#score', points);
       if (points > score) pop(find('#score'));
       score = points;
       find('.stat.chain').classList.toggle('lit', chain > 1);
       setText('#level', level);
       setText('#chain', chain > 1 ? `×${chain}` : '–');
-      setText('#best', best);
+      const gap = rival ? points - rival.score : 0;
+      setText('#best', rival ? `${rival.score}${gap ? (gap > 0 ? ' ▼' : ' ▲') : ''}` : best);
     },
 
     bestLine(endless: number, sprint: number, solved: number, total: number) {

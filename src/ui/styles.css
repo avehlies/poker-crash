@@ -86,6 +86,9 @@ html, body {
 .hud .stat.score { flex-grow: 1.8; }
 .hud .stat.score dd { font-size: 1.55rem; line-height: 1.1; }
 .hud .stat.chain.lit :is(dt, dd) { color: var(--warm); }
+/* Racing a ghost: the arrow says it is above or below you, the color says the same. */
+.hud .stat.best[data-race='ahead'] dd { color: var(--accent); }
+.hud .stat.best[data-race='behind'] dd { color: var(--warm); }
 
 .status {
   grid-area: status;

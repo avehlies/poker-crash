@@ -5,6 +5,7 @@ import { OUTFITS, type OutfitId } from '../ui/pim';
 import { BEST_HANDS, type BestHand } from './bestHand';
 import { dailyConfig, type DailyResult } from './daily';
 import type { PuzzleDay } from './dailyPuzzle';
+import { isPace } from './ghost';
 import { parseInputs, type DailyInputs } from './dailyReplay';
 import { GRAPHICS, type Graphics } from './quality';
 import { STRETCHES } from './share';
@@ -36,6 +37,9 @@ export interface Settings {
 export interface Progress {
   bestEndless: number;
   bestSprint: number;
+  /** How the best runs' scores grew, to race them again. */
+  sprintPace: number[];
+  endlessPace: number[];
   /** Puzzle ids. */
   solved: string[];
   tutorialDone: boolean;
@@ -74,6 +78,8 @@ export const defaultSettings = (): Settings => ({
 export const defaultProgress = (): Progress => ({
   bestEndless: 0,
   bestSprint: 0,
+  sprintPace: [],
+  endlessPace: [],
   solved: [],
   tutorialDone: false,
   lesson: 0,
@@ -157,6 +163,8 @@ export function migrate(stored: string | null, legacyBest: string | null = null)
     progress: {
       bestEndless: score(p.bestEndless) || (stored === null ? score(Number(legacyBest)) : 0),
       bestSprint: score(p.bestSprint),
+      sprintPace: isPace(p.sprintPace, 'sprint') ? p.sprintPace : [],
+      endlessPace: isPace(p.endlessPace, 'endless') ? p.endlessPace : [],
       solved: Array.isArray(p.solved) ? [...new Set(p.solved.filter((id): id is string => typeof id === 'string'))] : [],
       tutorialDone: flag(p.tutorialDone, false),
       lesson: whole(p.lesson),
