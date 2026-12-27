@@ -103,6 +103,8 @@ export async function startApp(root: HTMLElement) {
   /** This run's score as it grows, and the ghost it is racing. */
   let pace: number[] = [];
   let ghost: { who: string; pace: readonly number[]; final: number } | null = null;
+  /** The best score this run has yet to beat, or 0 for none. */
+  let toBeat = 0;
   /** What the results' share button sends; empty for no score. */
   let resultText = '';
   /** Goes up whenever what is on screen changes, so a late share says nothing. */
@@ -302,6 +304,7 @@ export async function startApp(root: HTMLElement) {
     bannerTicks = pimTicks = 0;
     leftDaily = null;
     passed = !!challenge && session.state.score > challenge.score;
+    toBeat = challenge ? 0 : next === 'endless' ? save.progress.bestEndless : next === 'sprint' ? save.progress.bestSprint : 0;
     scene.reset(session.state);
     ui.setMode(mode, hasSwell());
     ui.banner(null);
@@ -960,7 +963,9 @@ export async function startApp(root: HTMLElement) {
         writeSave(save);
       }
     }
-    scene.sync(state, events);
+    // Drawn on the canvas, so also spoken. Danger, below, has the last word.
+    const called = scene.sync(state, events);
+    if (called) ui.say(`${called.title} ${called.detail}`.trim());
     // The last seconds of a timed game are heard as well as seen.
     const left = state.config.timeLimit - state.tick;
     if (state.config.mode === 'sprint' && (left === 600 || left === 180 || left === 120 || left === 60)) audio.play('menuConfirm');
@@ -977,6 +982,15 @@ export async function startApp(root: HTMLElement) {
       ui.banner(challenge ? 'You’ve passed your friend!' : 'A new best!');
       ui.setPim('amazed');
       bannerTicks = pimTicks = BANNER_TICKS;
+    }
+    // It waits its turn, so that it does not talk over the hand that did it.
+    if (toBeat > 0 && state.score > toBeat && !state.over && !scene.announcing) {
+      toBeat = 0;
+      scene.celebrate({ title: 'New best!', detail: formatScore(state.score), heat: 2 });
+      audio.play('sprintFinish');
+      ui.say('A new best score.');
+      ui.setPim('amazed');
+      pimTicks = BANNER_TICKS;
     }
     if (bannerTicks > 0 && --bannerTicks === 0) ui.banner(null);
     if (pimTicks > 0 && --pimTicks === 0) ui.setPim(state.danger === null ? 'idle' : 'worried');

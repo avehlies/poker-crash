@@ -796,6 +796,12 @@ button.lead:active:not(:disabled) small { color: var(--deep); }
 /* A power swells twice as it comes within reach. */
 #app[data-lively] .power:not(:disabled) { animation: ready 0.45s ease-out 2; }
 @keyframes ready { 45% { scale: 1.12; } }
+/* Pim is redrawn for each mood, so a new one starts these again. */
+#app[data-lively] .hud .pim:is([data-mood='pleased'], [data-mood='amazed']) { animation: hop 0.45s ease-out 2; }
+#app[data-lively] .hud .pim[data-mood='amazed'] { animation-iteration-count: 4; }
+#app[data-lively] .hud .pim[data-mood='worried'] { animation: fret 0.5s ease-in-out infinite; }
+@keyframes hop { 40% { translate: 0 -12%; scale: 1.06; } }
+@keyframes fret { 25% { rotate: -5deg; } 75% { rotate: 5deg; } }
 /* The results wait a beat, so the end of the game is seen. They cannot be pressed until they show. */
 #app[data-lively][data-screen='over'] .overlay { animation: settle 0.35s ease-out 0.9s backwards; }
 @keyframes settle { from { opacity: 0; pointer-events: none; } }
