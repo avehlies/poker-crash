@@ -591,7 +591,9 @@ input:focus { outline: 4px solid var(--warm); outline-offset: 2px; border-radius
 #app[data-device='touch'] .controls-table td:nth-child(2), #app[data-device='mouse'] .controls-table td:nth-child(2),
 #app[data-device='keyboard'] .controls-table td:nth-child(3), #app[data-device='gamepad'] .controls-table td:nth-child(4) { display: table-cell; }
 /* The way out is always in reach. */
-.panel[data-screen='howto'] > [data-action='back'] { position: sticky; bottom: 0; z-index: 1; }
+.panel[data-screen='howto'] > [data-action='back'], .panel[data-screen='puzzles'] > [data-action='back'] { position: sticky; bottom: 0; z-index: 1; }
+/* Focus moving down the grid scrolls far enough to clear it. */
+.panel[data-screen='puzzles'] { scroll-padding-bottom: 70px; }
 @media (min-width: 760px) {
   .panel[data-screen='howto'] { display: grid; grid-template-columns: 1fr 1fr; align-content: start; width: min(100%, 860px); column-gap: 20px; }
   .panel[data-screen='howto'] > h2, .panel[data-screen='howto'] > button { grid-column: 1 / -1; }
