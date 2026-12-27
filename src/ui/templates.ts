@@ -53,6 +53,16 @@ const controlRows = CONTROLS.map(
   ([name, ...cells]) => `<tr><th scope="row">${name}</th>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`,
 ).join('');
 
+const TIPS: [string, string][] = [
+  ['Don’t reach the top', 'A tile resting in the top row gives you two seconds to clear it.'],
+  ['Chain', 'Hands made by falling tiles multiply their points.'],
+  ['Swell', 'Clearing fills it. Break (200) removes a tile, Slow (350) holds the tide for 8 seconds, Crash (1000) washes away two rows.'],
+  ['Kelp and ice', 'Kelp holds a tile still and ice keeps it out of hands, until a hand clears right beside it.'],
+  ['Storm Drain', 'Every so often the tide surges.'],
+];
+
+const tips = TIPS.map(([term, text]) => `<div><dt>${term}</dt><dd>${text}</dd></div>`).join('');
+
 const stat = (id: string, name: string) => `<div class="stat ${id}"><dt>${name}</dt><dd id="${id}">0</dd></div>`;
 
 export const PAGE = `
@@ -108,12 +118,14 @@ export const PAGE = `
     'howto',
     'How to play',
     `<h2>How to play</h2>
-     <p>Slide tiles sideways. Line them up across or up and down.</p>
-     <table><thead><tr><th scope="col">Hand</th><th scope="col">Example</th><th scope="col">Points</th></tr></thead><tbody>${handRows}</tbody></table>
-     <p>Hands made by falling tiles start a chain and multiply their points. Tiles resting in the top row give you two seconds to clear them.</p>
-     <p>Clearing tiles fills the Swell. Break (200) removes one tile, Slow (350) holds the tide back for 8 seconds, and Crash (1000) washes away the bottom two rows.</p>
-     <p>Kelp holds a tile still and ice keeps it out of hands, until a hand clears right beside it. In the Storm Drain the tide surges.</p>
-     <table class="controls-table"><thead><tr><th scope="col">Do</th><th scope="col">Touch, mouse</th><th scope="col">Keys</th><th scope="col">Controller</th></tr></thead><tbody>${controlRows}</tbody></table>
+     <div class="how">
+       <p>Slide tiles sideways to make a hand, across or up and down. The hand washes away.</p>
+       <table><thead><tr><th scope="col">Hand</th><th scope="col">Example</th><th scope="col">Points</th></tr></thead><tbody>${handRows}</tbody></table>
+     </div>
+     <div class="how">
+       <dl class="tips">${tips}</dl>
+       <table class="controls-table"><caption>Controls</caption><thead><tr><th scope="col">Do</th><th scope="col">Touch, mouse</th><th scope="col">Keys</th><th scope="col">Controller</th></tr></thead><tbody>${controlRows}</tbody></table>
+     </div>
      ${button('back', 'Back')}`,
   )}
   ${panel(
@@ -142,7 +154,7 @@ export const PAGE = `
      <h3>Pim</h3><div id="outfit-looks" class="looks outfits"></div>
      ${button('back', 'Back')}`,
   )}
-  ${panel('puzzles', 'Puzzles', `<h2>Puzzles</h2><div id="puzzle-grid"></div>${button('back', 'Back')}`)}
+  ${panel('puzzles', 'Puzzles', `<h2>Puzzles</h2><p id="puzzle-count"></p><p id="puzzle-name" aria-hidden="true"></p><div id="puzzle-grid"></div>${button('back', 'Back')}`)}
   ${panel(
     'daily',
     'Daily Tide',
