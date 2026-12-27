@@ -2,8 +2,10 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { createServer, type IncomingMessage } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { createMemoryBackend } from './backend';
 import { createRooms, parseMessage, type Connection } from './rooms';
 import { createStatic } from './static';
+import { createValkeyBackend } from './valkey';
 
 const MAX_PER_ADDRESS = 20;
 const MAX_CONNECTIONS = 1500;
@@ -19,8 +21,17 @@ function addressOf(request: IncomingMessage): string {
   return first || request.socket.remoteAddress || 'unknown';
 }
 
-export function startServer(port: number, site: string) {
-  const rooms = createRooms({ random: (bound) => randomInt(bound), token: () => randomBytes(16).toString('hex') });
+/** With no `valkey` address the rooms are this process's own. */
+export async function startServer(port: number, site: string, valkey?: string) {
+  const backend = valkey ? createValkeyBackend(valkey) : createMemoryBackend();
+  const rooms = await createRooms({
+    backend,
+    replica: randomBytes(8).toString('hex'),
+    random: (bound) => randomInt(bound),
+    token: () => randomBytes(16).toString('hex'),
+  });
+  /** Closings still being written, so that a stop can wait for them. */
+  const closing = new Set<Promise<unknown>>();
   const http = createServer(createStatic(site));
   const sockets = new WebSocketServer({ server: http, path: '/ws', maxPayload: 1024 });
   const addresses = new Map<string, number>();
@@ -54,18 +65,19 @@ export function startServer(port: number, site: string) {
         return socket.terminate();
       }
       const message = parseMessage(value);
-      if (message) rooms.message(connection, message);
+      if (message) void rooms.message(connection, message);
       else connection.send({ t: 'error', code: 'bad-message' });
     });
     socket.on('close', () => {
       const left = (addresses.get(address) ?? 1) - 1;
       if (left > 0) addresses.set(address, left);
       else addresses.delete(address);
-      rooms.closed(connection);
+      const done = rooms.closed(connection).finally(() => closing.delete(done));
+      closing.add(done);
     });
   });
 
-  const sweep = setInterval(() => rooms.sweep(), 1000);
+  const sweep = setInterval(() => void rooms.sweep().catch((error) => console.error(`sweep: ${error}`)), 1000);
   const ping = setInterval(() => {
     for (const socket of sockets.clients) {
       if (!alive.delete(socket)) socket.terminate();
@@ -79,8 +91,14 @@ export function startServer(port: number, site: string) {
     async stop() {
       clearInterval(sweep);
       clearInterval(ping);
+      const open = [...sockets.clients].map((socket) => new Promise<void>((done) => socket.on('close', done)));
       for (const socket of sockets.clients) socket.terminate();
       sockets.close();
+      // Each seat is marked as away before leaving, so its player can take it up on another replica.
+      await Promise.all(open);
+      await Promise.all(closing);
+      // Do not wait long on a Valkey that is not answering.
+      await Promise.race([backend.close(), new Promise((done) => setTimeout(done, 1000))]);
       // Idle keep-alive connections would otherwise hold up the close.
       http.closeAllConnections();
       await new Promise<void>((done) => http.close(() => done()));

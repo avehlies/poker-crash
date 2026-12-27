@@ -174,7 +174,7 @@ export function createVersus(host: VersusHost) {
         break;
       case 'error':
         // Mid-match, a missing room means the server started again and forgot it.
-        fail(playing && message.code === 'no-room' ? 'The match was lost: the versus server restarted.' : ERRORS[message.code]);
+        fail(playing && message.code === 'no-room' ? 'The match was lost: the server forgot the room.' : ERRORS[message.code]);
         break;
     }
   }

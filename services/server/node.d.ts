@@ -55,3 +55,32 @@ declare module 'ws' {
     close(): void;
   }
 }
+
+declare module 'iovalkey' {
+  export default class Valkey {
+    constructor(url: string, options?: object);
+    on(event: 'error', listener: (error: Error) => void): void;
+    on(event: 'message', listener: (channel: string, text: string) => void): void;
+    set(key: string, value: string, ...options: (string | number)[]): Promise<string | null>;
+    get(key: string): Promise<string | null>;
+    del(...keys: string[]): Promise<number>;
+    exists(key: string): Promise<number>;
+    sadd(key: string, member: string): Promise<number>;
+    srem(key: string, member: string): Promise<number>;
+    smembers(key: string): Promise<string[]>;
+    hmget(key: string, ...fields: string[]): Promise<(string | null)[]>;
+    zremrangebyscore(key: string, min: number, max: number): Promise<number>;
+    zcard(key: string): Promise<number>;
+    eval(script: string, keys: number, ...args: string[]): Promise<unknown>;
+    publish(channel: string, message: string): Promise<number>;
+    subscribe(channel: string): Promise<unknown>;
+    quit(): Promise<unknown>;
+    multi(): Transaction;
+  }
+  interface Transaction {
+    hset(key: string, field: string, value: number): Transaction;
+    zadd(key: string, score: number, member: string): Transaction;
+    expire(key: string, seconds: number): Transaction;
+    exec(): Promise<unknown>;
+  }
+}

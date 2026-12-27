@@ -73,10 +73,12 @@ whatever the link says.
 ## Versus
 
 Each player's board runs on their own device. The game's server
-(`services/server`) pairs two players over a websocket by room code, passes attacks and board
-pictures between them and says who won; it trusts what the games tell it. Rooms
-are held in memory. A dropped connection has 15 seconds to come back, and a game
-that sends nothing for 12 seconds (a hidden tab) loses.
+(`services/server`) pairs two players by room code over a websocket, passes
+attacks and board pictures between them and says who won; it trusts what the
+games tell it. With `VALKEY_URL` set, rooms are kept in Valkey, so any copy of
+the server can serve either player and a restart of one loses no match; without
+it they are held in memory. A dropped connection has 15 seconds to come back,
+and a game that sends nothing for 12 seconds (a hidden tab) loses.
 
 A match sends frozen tiles: two for four of a kind, four for five, one for a
 four-card flush and three for five, three for a full house, five for a straight,
@@ -146,7 +148,7 @@ background and takes over once every tab of the old one has been closed. Serve
 ## Hosting with Docker
 
 `compose.yaml` builds one image holding the game and its server, and runs it on
-port 8080:
+port 8080 with a Valkey beside it:
 
 ```sh
 docker compose up -d --build

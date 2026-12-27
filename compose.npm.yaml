@@ -5,6 +5,8 @@ services:
     ports: !reset []
     networks:
       - npm
+      # Still needed to reach Valkey.
+      - default
 
 networks:
   npm:

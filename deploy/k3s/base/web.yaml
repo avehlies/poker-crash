@@ -1,5 +1,5 @@
-# The built game and versus matches, from one server. Rollouts add the new pod before removing the old one.
-# Exactly one: versus rooms live in its memory, so a release loses the matches in play.
+# The built game and versus matches, from one server. Either pod can serve either player, as rooms live in Valkey.
+# Rollouts add one new pod before removing an old one.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -8,7 +8,7 @@ metadata:
   labels:
     app.kubernetes.io/name: web
 spec:
-  replicas: 1
+  replicas: 2
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -35,6 +35,9 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+          env:
+            - name: VALKEY_URL
+              value: redis://valkey:6379/0
           readinessProbe:
             httpGet:
               path: /healthz
@@ -55,9 +58,9 @@ spec:
           resources:
             requests:
               cpu: 25m
-              memory: 48Mi
+              memory: 40Mi
             limits:
-              memory: 160Mi
+              memory: 128Mi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

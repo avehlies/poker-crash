@@ -3,9 +3,9 @@ import { startServer } from '../../services/server/server';
 
 // The server's own source folder stands in for a built site.
 const PORT = 8093;
-let server: ReturnType<typeof startServer>;
-beforeAll(() => {
-  server = startServer(PORT, 'public');
+let server: Awaited<ReturnType<typeof startServer>>;
+beforeAll(async () => {
+  server = await startServer(PORT, 'public');
 });
 afterAll(() => server.stop());
 

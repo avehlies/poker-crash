@@ -14,6 +14,13 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      valkey:
+        image: valkey/valkey:8.1-alpine
+        ports: ["6379:6379"]
+    env:
+      # The versus room tests run against it as well as in memory.
+      VALKEY_URL: redis://127.0.0.1:6379/0
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
