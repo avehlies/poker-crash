@@ -438,6 +438,35 @@ td:last-child { text-align: right; white-space: nowrap; }
 #app .coach-pim .pim-line { flex: 1; padding: 4px 9px; color: #0b2b38; background: var(--foam); border-radius: 11px; font-size: 0.8rem; }
 .coach-pim .pim-line:empty { display: none; }
 
+/* The lesson's pointer: a ring on the tile and chevrons on the side to drag it. */
+#guide { position: absolute; z-index: 1; top: 0; left: 0; width: var(--cell); height: var(--cell); pointer-events: none; }
+#guide i {
+  position: absolute;
+  inset: -3px;
+  border: 3px solid var(--warm);
+  border-radius: 26%;
+  box-shadow: 0 0 12px 2px rgba(255, 210, 122, 0.75), inset 0 0 8px rgba(255, 210, 122, 0.6);
+}
+#guide b {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: 200%;
+  height: calc(var(--cell) * 0.62);
+  background: var(--warm);
+  /* Two chevrons pointing right. */
+  clip-path: polygon(8% 30%, 58% 30%, 58% 0, 92% 50%, 58% 100%, 58% 70%, 8% 70%);
+  filter: drop-shadow(0 3px 3px rgba(2, 16, 26, 0.7));
+}
+#guide[data-dir='-1'] b { left: -100%; scale: -1 1; }
+#guide[data-dir='0'] b { display: none; }
+#app[data-lively] #guide i { animation: beckon 1.2s ease-in-out infinite; }
+#app[data-lively] #guide[data-dir='1'] b { animation: drag-right 1.2s ease-in-out infinite; }
+#app[data-lively] #guide[data-dir='-1'] b { animation: drag-left 1.2s ease-in-out infinite; }
+@keyframes beckon { 50% { scale: 1.12; } }
+@keyframes drag-right { from { translate: -14% 0; opacity: 0.65; } 60% { translate: 8% 0; opacity: 1; } to { translate: 12% 0; opacity: 0.65; } }
+@keyframes drag-left { from { translate: 14% 0; opacity: 0.65; } 60% { translate: -8% 0; opacity: 1; } to { translate: -12% 0; opacity: 0.65; } }
+
 #banner {
   position: absolute;
   z-index: 1;
