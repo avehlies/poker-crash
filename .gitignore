@@ -1,6 +1,6 @@
 node_modules/
 dist/
-dist-versus/
+dist-server/
 coverage/
 *.log
 .DS_Store

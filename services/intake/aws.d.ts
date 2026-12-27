@@ -1,7 +1,7 @@
 /** Just what index.ts uses of the Lambda Node runtime, to avoid adding dependencies. */
 declare const process: {
   env: Record<string, string | undefined>;
-  /** For the versus server (services/versus). */
+  /** For the game's own server (services/server). */
   on(signal: 'SIGTERM' | 'SIGINT', listener: () => void): void;
   exit(code: number): never;
 };

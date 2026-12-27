@@ -15,7 +15,7 @@ player ──► Cloudflare (DNS, TLS, proxy; free)
               │  HTTPS, Origin CA certificate; port 443 open to Cloudflare's IP ranges only
               ▼
    EC2 t4g.small, us-east-2 · k3s
-   Traefik ingress ──► web ×2 (nginx serving the game)
+   Traefik ingress ──► web ×1 (the game and versus matches)
 
 player ──► API Gateway ──► intake Lambda ──► SNS ──► SQS ──► Discord Lambda ──► Discord
            (a finished Daily Tide)
@@ -224,15 +224,13 @@ Then open https://pokercrash.com.
 
 1. Publishing a release runs the usual CI checks on the tagged commit.
    Pre-releases and drafts don't deploy.
-2. The workflow builds two `linux/arm64` images, the site and the versus server,
-   and pushes them to ECR, tagged with the commit SHA and `versus-<sha>`. An image
-   that is already there is not built again.
+2. The workflow builds the `linux/arm64` image and pushes it to ECR, tagged with
+   the commit SHA. If that image is already there, it skips the build.
 3. It uploads the rendered manifests and `poker-crash-deploy.sh` to
    `s3://poker-crash-deploy-…/releases/<sha>/`, and runs the script on the server
    through SSM.
-4. New site pods start before old ones stop, so the site stays up. There is only
-   one versus pod, as rooms live in its memory: it is replaced, and matches in
-   play at that moment are lost.
+4. The new pod starts before the old one stops, so the site stays up. Versus
+   rooms live in the pod's memory, so matches in play are lost.
 5. It checks `/healthz` and the `/ws` websocket through Cloudflare, then writes the SHA to
    `s3://…/current`. If the apply or the check fails, it goes back to the release
    that was live before, and the job still ends as failed.
@@ -240,8 +238,8 @@ Then open https://pokercrash.com.
 Players keep the old version until they have closed every tab of it, as the game
 works offline.
 
-**Rolling back:** run Deploy on an earlier tag. The last 10 images are kept (five
-releases, at two images each), and an older one is rebuilt.
+**Rolling back:** run Deploy on an earlier tag. The last 10 images are kept, and
+an older one is rebuilt.
 
 ```sh
 gh workflow run deploy.yml --repo avehlies/poker-crash --ref v1.0.0

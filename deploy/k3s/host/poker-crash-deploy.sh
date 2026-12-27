@@ -78,10 +78,6 @@ apply_release() {
 
   kubectl apply -f "$dir/manifests.yaml"
   kubectl -n poker-crash rollout status deployment/web --timeout=5m
-  # A rollback to a release from before versus has no such deployment in its manifests.
-  if grep -q 'name: versus' "$dir/manifests.yaml"; then
-    kubectl -n poker-crash rollout status deployment/versus --timeout=3m
-  fi
   kubectl -n poker-crash get pods -o wide
 }
 

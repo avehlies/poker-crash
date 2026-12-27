@@ -25,7 +25,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run build:intake
-      - run: npm run build:versus
+      - run: npm run build:server
   # The browser tests draw without a GPU and are the slow part, so they are split across four machines.
   e2e:
     runs-on: ubuntu-latest

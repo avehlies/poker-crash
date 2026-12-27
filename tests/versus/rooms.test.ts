@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRooms, MAX_MISSES, parseMessage, type Connection } from '../../services/versus/rooms';
+import { createRooms, MAX_MISSES, parseMessage, type Connection } from '../../services/server/rooms';
 import { AWAY_MS, COUNTDOWN_MS, IDLE_MS, PROTOCOL, type ServerMessage } from '../../src/versus/protocol';
 
 function setup() {

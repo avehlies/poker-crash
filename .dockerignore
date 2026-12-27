@@ -2,7 +2,7 @@
 .github
 node_modules
 dist
-dist-versus
+dist-server
 coverage
 test-results
 playwright-report

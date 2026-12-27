@@ -1,8 +1,9 @@
-/** The versus websocket server: `GET /ws` to play, `GET /healthz` for the deployment. */
+/** The whole deployment: the built game, `/ws` for versus matches and `/healthz`. */
 import { randomBytes, randomInt } from 'node:crypto';
 import { createServer, type IncomingMessage } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { createRooms, parseMessage, type Connection } from './rooms';
+import { createStatic } from './static';
 
 const MAX_PER_ADDRESS = 20;
 const MAX_CONNECTIONS = 1500;
@@ -18,12 +19,9 @@ function addressOf(request: IncomingMessage): string {
   return first || request.socket.remoteAddress || 'unknown';
 }
 
-export function startServer(port: number) {
+export function startServer(port: number, site: string) {
   const rooms = createRooms({ random: (bound) => randomInt(bound), token: () => randomBytes(16).toString('hex') });
-  const http = createServer((request, response) => {
-    const ok = request.url === '/healthz';
-    response.writeHead(ok ? 200 : 404, { 'content-type': 'text/plain' }).end(ok ? 'ok\n' : 'not found\n');
-  });
+  const http = createServer(createStatic(site));
   const sockets = new WebSocketServer({ server: http, path: '/ws', maxPayload: 1024 });
   const addresses = new Map<string, number>();
   const alive = new WeakSet<WebSocket>();
@@ -83,6 +81,8 @@ export function startServer(port: number) {
       clearInterval(ping);
       for (const socket of sockets.clients) socket.terminate();
       sockets.close();
+      // Idle keep-alive connections would otherwise hold up the close.
+      http.closeAllConnections();
       await new Promise<void>((done) => http.close(() => done()));
     },
   };

@@ -5,8 +5,6 @@ services:
     ports: !reset []
     networks:
       - npm
-      # Still needed to reach the versus server.
-      - default
 
 networks:
   npm:

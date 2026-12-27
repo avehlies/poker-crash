@@ -72,8 +72,8 @@ whatever the link says.
 
 ## Versus
 
-Each player's board runs on their own device. `services/versus` is a small
-websocket server that pairs two players by room code, passes attacks and board
+Each player's board runs on their own device. The game's server
+(`services/server`) pairs two players over a websocket by room code, passes attacks and board
 pictures between them and says who won; it trusts what the games tell it. Rooms
 are held in memory. A dropped connection has 15 seconds to come back, and a game
 that sends nothing for 12 seconds (a hidden tab) loses.
@@ -98,7 +98,7 @@ Needs Node 22.12 or newer.
 ```sh
 npm ci
 npm run dev        # development server
-npm run build:versus && npm run start:versus   # for versus, beside it
+npm run build:server && PORT=8081 npm start   # for versus, beside it
 npm test           # Vitest, including fast-check property tests
 npm run typecheck
 npm run build      # typecheck, then a production build in dist/
@@ -137,7 +137,7 @@ and only start sound after a key press or click.
 `npm run build` writes a self-contained site to `dist/`. Copy it to any static
 host, at the root or in a folder such as `/poker-crash/`: all paths are
 relative. Offline play and installing need HTTPS (or `localhost`). The build
-Versus needs the server in `services/versus` answering websockets at `ws`
+Versus needs the server in `services/server` answering websockets at `ws`
 beside the page; everything else works without it. The build
 writes `sw.js`, which keeps the built files; a new version is downloaded in the
 background and takes over once every tab of the old one has been closed. Serve
@@ -145,8 +145,8 @@ background and takes over once every tab of the old one has been closed. Serve
 
 ## Hosting with Docker
 
-`compose.yaml` builds the site and serves it with nginx on port 8080, with the
-versus server behind it at `/ws`:
+`compose.yaml` builds one image holding the game and its server, and runs it on
+port 8080:
 
 ```sh
 docker compose up -d --build
@@ -170,7 +170,7 @@ To put it on the internet with HTTPS, see
 | `src/render/` | PixiJS board: tile art, layout, tweening between ticks |
 | `src/ui/` | HTML overlay: menus, HUD, styles |
 | `src/app/` | Fixed 60 Hz loop, sessions and replays, saves, unlocks, tutorial judging, offline and wake lock, wiring |
-| `services/` | The versus websocket server, and the Daily Tide score intake |
+| `services/` | The server for the site and versus matches, and the Daily Tide score intake |
 | `tools/` | Puzzle generator and the service worker build plugin |
 | `terraform/bootstrap/` | One-time Terraform for the state bucket |
 | `terraform/aws/` | Terraform for the EC2 server, ECR and Cloudflare |
