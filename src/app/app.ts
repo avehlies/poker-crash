@@ -419,10 +419,13 @@ export async function startApp(root: HTMLElement) {
     end({
       title: 'You’re ready!',
       mood: 'amazed',
-      line: 'That’s everything. The tide is all yours.',
+      // The lessons run in still water, so this is where the tide is explained.
+      line: 'Now the tide rises. Clear hands before the glass reaches the top!',
       stats: [],
       items: [
         { action: 'endless', label: 'Play Endless' },
+        { action: 'daily', label: 'Daily Tide' },
+        { action: 'puzzles', label: 'Puzzles' },
         { action: 'quit', label: 'Title' },
       ],
       announce: 'Tutorial complete.',
