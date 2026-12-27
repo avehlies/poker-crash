@@ -29,6 +29,12 @@ if play cannot keep up with the display; full never does; battery saver does
 both at once and draws 30 frames a second.
 They are kept with best scores, daily results and progress in `localStorage`.
 
+## Ghost race
+
+A Sprint or Endless challenge link also carries how the friend's score grew, as
+`&p=`. During the run the Best box shows what they had at the same moment: ▲ when
+they are ahead, ▼ when you are. Without a challenge, the ghost is your own best run.
+
 ## Looks
 
 Five colors of tile glass and five outfits for Pim, chosen under **Looks** on the

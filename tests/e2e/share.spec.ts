@@ -145,7 +145,7 @@ test('a sprint challenge keeps its seed and target, won or lost', async ({ page 
   await button(page, 'Quit to title').click();
   await button(page, 'Sprint (3 min)').click();
   expect((await run())[0]).toBe(7);
-  await expect(page.locator('.stat.best dt')).toHaveText('Best');
+  await expect(page.locator('.stat.best dt')).toHaveText('Best run');
   await setScore(page, 100);
   await finishTimed(page);
   await expect(button(page, 'Play again')).toBeFocused();
@@ -177,7 +177,7 @@ test('with no way to copy, the text is shown and does not trap the keys', async 
 
   await share.focus();
   await page.keyboard.press('Enter');
-  await expect(field).toHaveValue(/^Poker Crash 🌊 Sprint\n💧{6}\n800 points\n.*\?c=1-sprint-123-800$/u);
+  await expect(field).toHaveValue(/^Poker Crash 🌊 Sprint\n💧{6}\n800 points\n.*\?c=1-sprint-123-800(&p=[0-9a-z.]+)?$/u);
   await expect(share).toBeFocused();
   await field.focus();
   await page.keyboard.press('ArrowDown');
@@ -214,7 +214,7 @@ test.describe('on a phone', () => {
     await button(page, 'Challenge a friend').tap();
     const data = (await shared(page))!;
     expect(Object.keys(data)).toEqual(['text']);
-    expect(data.text).toMatch(/^Poker Crash 🌊 Endless\n300 points\n.*\?c=1-endless-123-300$/u);
+    expect(data.text).toMatch(/^Poker Crash 🌊 Endless\n300 points\n.*\?c=1-endless-123-300(&p=[0-9a-z.]+)?$/u);
     await expect(page.locator('.shared:not(:empty)')).toHaveCount(0);
     expect(await copied(page)).toBeUndefined();
     await button(page, 'Copy text').tap();
