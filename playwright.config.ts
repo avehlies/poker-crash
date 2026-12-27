@@ -18,7 +18,8 @@ export default defineConfig({
   testDir: 'tests/e2e',
   // Each test has its own page, so tests of one file can run side by side and shards come out even.
   fullyParallel: true,
-  workers: 2,
+  // A runner has too few cores to draw two pages at once without tests timing out.
+  workers: process.env.CI ? 1 : 2,
   timeout: 60_000,
   reporter: 'list',
   use: { baseURL: 'http://localhost:4173', trace: 'off' },
