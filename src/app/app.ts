@@ -962,7 +962,9 @@ export async function startApp(root: HTMLElement) {
         writeSave(save);
       }
     }
-    scene.sync(state, events);
+    // Drawn on the canvas, so also spoken. Danger, below, has the last word.
+    const called = scene.sync(state, events);
+    if (called) ui.say(`${called.title} ${called.detail}`.trim());
     // The last seconds of a timed game are heard as well as seen.
     const left = state.config.timeLimit - state.tick;
     if (state.config.mode === 'sprint' && (left === 600 || left === 180 || left === 120 || left === 60)) audio.play('menuConfirm');
