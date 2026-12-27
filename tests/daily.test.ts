@@ -32,9 +32,12 @@ describe('day numbers', () => {
     expect(new Set(seeds).size).toBe(seeds.length);
     // No day's random stream is another's, a few draws along.
     const all = new Set(seeds);
-    for (const seed of seeds) {
-      for (let k = 1; k <= 200; k++) expect(all.has((seed + Math.imul(k, 0x6d2b79f5)) >>> 0)).toBe(false);
-    }
+    // Collected and checked once: 600,000 expect() calls are too slow for a CI runner.
+    const overlaps = seeds.filter((seed) => {
+      for (let k = 1; k <= 200; k++) if (all.has((seed + Math.imul(k, 0x6d2b79f5)) >>> 0)) return true;
+      return false;
+    });
+    expect(overlaps).toEqual([]);
     expect([1, 2, 3, 4, 5].map(dailyTheme)).toEqual(['lowTide', 'kelpMarket', 'stormDrain', 'iceShelf', 'lowTide']);
   });
 });
