@@ -966,6 +966,23 @@ export async function startApp(root: HTMLElement) {
 
   // Loop ---------------------------------------------------------------------
 
+  /** Points at the lesson's tile until the player has acted on the step. */
+  function guide() {
+    if (screen !== 'playing' || mode !== 'tutorial' || tutorial.verdict !== 'playing') return ui.guide(null);
+    const { state } = session;
+    const step = TUTORIAL[tutorial.index]!;
+    const move = step.solution[0];
+    const at = step.swellTarget ?? move;
+    if (!at || state.moves > 0 || state.broken > 0) return ui.guide(null);
+    const g = scene.geometry(1);
+    ui.guide({
+      x: Math.round(g.x + at.col * g.cell),
+      y: Math.round(g.waterline - (at.row + 1 + g.offset) * g.cell),
+      size: g.cell,
+      dir: step.swellTarget ? 0 : move!.dir,
+    });
+  }
+
   const phoneOnItsSide = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 520px)');
   let last = performance.now();
   let drawnAt = -Infinity;
@@ -987,6 +1004,7 @@ export async function startApp(root: HTMLElement) {
     requestAnimationFrame(frame);
     // A new screen or size is drawn at once.
     const resized = scene.resize();
+    guide();
     const playDraw = save.settings.graphics === 'saver' ? SAVER_DRAW_MS : PLAY_DRAW_MS;
     const wait = Math.max(playing ? playDraw : MENU_DRAW_MS, DEBUG_DRAW_MS);
     if (!resized && screen === drawnScreen && now - drawnAt < wait) return;
