@@ -3,7 +3,7 @@ import { createAccumulator, TICK_MS } from '../../src/app/loop';
 import { createSession } from '../../src/app/session';
 import { hashState, run, step } from '../../src/core';
 import { followTide, moveCursor } from '../../src/input/cursor';
-import { cellAt, columnAt, dragTo, startDrag } from '../../src/input/drag';
+import { cellAt, columnAt, dragTo, pressedCell, startDrag } from '../../src/input/drag';
 import { keyAction } from '../../src/input/keyboard';
 import { createRepeater, repeat } from '../../src/input/repeat';
 import { advanceSlide, findTile, nudge, type Slide } from '../../src/input/slider';
@@ -72,6 +72,14 @@ describe('drag', () => {
     expect(cellAt(geometry, 15, 501, 6, 12)).toBeNull();
     expect(columnAt(geometry, -100, 6)).toBe(0);
     expect(columnAt(geometry, 1000, 6)).toBe(5);
+  });
+
+  it('takes a press just above a tile to mean that tile', () => {
+    const state = boardState(['Ts .. .. ..']);
+    // Row 0 spans y 460 to 500; its tile is in column 0.
+    expect(pressedCell(state, geometry, 15, 450)).toEqual({ col: 0, row: 0 });
+    expect(pressedCell(state, geometry, 15, 430)).toEqual({ col: 0, row: 1 });
+    expect(pressedCell(state, geometry, 55, 450)).toEqual({ col: 1, row: 1 });
   });
 
   it('targets the column under the pointer for the grabbed tile', () => {

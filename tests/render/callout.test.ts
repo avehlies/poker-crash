@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../../src/core';
-import { createTally } from '../../src/render/callout';
+import { createTally, timeBanner } from '../../src/render/callout';
 
 const matched = (chain: number, points: number, multiplier = chain): GameEvent => ({
   type: 'matched',
@@ -26,5 +26,12 @@ describe('callout tally', () => {
   it('names the grand hands', () => {
     expect(createTally().read([matched(1, 1500)], 1)?.title).toBe('Straight!');
     expect(createTally().read([matched(1, 10000)], 1)?.title).toBe('Royal flush!');
+  });
+
+  it('tells of the tide and the last seconds', () => {
+    expect(createTally().read([{ type: 'surgeWarning', ticks: 120, rows: 2 }], 1)?.title).toBe('Surge coming!');
+    expect(createTally().read([{ type: 'levelUp', level: 3 }], 1)?.title).toBe('Level 3');
+    expect(timeBanner(600)?.title).toBe('10 seconds');
+    expect(timeBanner(599)).toBeNull();
   });
 });

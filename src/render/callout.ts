@@ -18,6 +18,20 @@ export interface Banner {
   detail: string;
   /** 0 to 3: how much of a fuss to make. */
   heat: number;
+  /** How long it stays, if not the usual time. */
+  hold?: number;
+}
+
+/** Ticks left in a timed game at which the time is called: ten seconds, then three, two and one. */
+const COUNTDOWN = new Map<number, Banner>([
+  [600, { title: '10 seconds', detail: '', heat: 1 }],
+  [180, { title: '3', detail: '', heat: 2, hold: 700 }],
+  [120, { title: '2', detail: '', heat: 2, hold: 700 }],
+  [60, { title: '1', detail: '', heat: 3, hold: 700 }],
+]);
+
+export function timeBanner(ticksLeft: number): Banner | null {
+  return COUNTDOWN.get(ticksLeft) ?? null;
 }
 
 /**
@@ -46,6 +60,12 @@ export function createTally() {
             banner = { title: best >= 10000 ? 'Royal flush!' : 'Straight!', detail: `+${points}`, heat: best >= 10000 ? 3 : 2 };
           }
         }
+      }
+      // News of the tide, when no hand has anything bigger to say.
+      for (const event of events) {
+        if (banner) break;
+        if (event.type === 'surgeWarning') banner = { title: 'Surge coming!', detail: `${event.rows} rows`, heat: 2 };
+        else if (event.type === 'levelUp') banner = { title: `Level ${event.level}`, detail: 'The tide quickens', heat: 0 };
       }
       // A first match leaves the last chain's points behind.
       if (chain === 1 && events.some((e) => e.type === 'chainEnded')) points = 0;
@@ -85,6 +105,7 @@ export function createCallout(glow: Texture, words: (color: number) => Text) {
       title.style.fill = color;
       detail.text = banner.detail;
       detail.style.fontSize = Math.round(cell * 0.46);
+      detail.visible = banner.detail !== '';
       title.position.set(0, -cell * 0.22);
       detail.position.set(0, cell * 0.44);
       halo.tint = color;
@@ -97,7 +118,7 @@ export function createCallout(glow: Texture, words: (color: number) => Text) {
         .roundRect(x, y, width, height, cell * 0.3)
         .stroke({ color, width: cell * (0.1 + banner.heat * 0.03) });
       age = 0;
-      left = HOLD_MS;
+      left = banner.hold ?? HOLD_MS;
       flash = EDGE_MS;
     },
 

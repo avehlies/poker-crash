@@ -787,7 +787,8 @@ export async function startApp(root: HTMLElement) {
           ui.setPim(event.chain > 1 || points >= 500 ? 'amazed' : 'pleased');
           pimTicks = 150;
         }
-        buzz(15);
+        // A longer buzz the longer the chain.
+        buzz(Math.min(60, 15 * event.chain));
       } else if (event.type === 'broken' || event.type === 'crashed') buzz(30);
       else if (event.type === 'dangerStarted') {
         ui.setPim('worried');
@@ -832,6 +833,9 @@ export async function startApp(root: HTMLElement) {
     const events = session.tick(raiseHeld());
     const { state } = session;
     scene.sync(state, events);
+    // The last seconds of a timed game are heard as well as seen.
+    const left = state.config.timeLimit - state.tick;
+    if (state.config.mode === 'sprint' && (left === 600 || left === 180 || left === 120 || left === 60)) audio.play('menuConfirm');
     if (session.blocked) {
       scene.bump(session.blocked.id, session.blocked.dir);
       audio.play('blocked');

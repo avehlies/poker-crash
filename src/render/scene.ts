@@ -1,7 +1,7 @@
 import { Application, Container, Graphics, NineSliceSprite, Sprite, Text, Texture } from 'pixi.js';
 import type { GameEvent, GameState, HandType, MatchedHand, Position } from '../core';
 import { createAmbient } from './ambient';
-import { createCallout, createTally } from './callout';
+import { createCallout, createTally, timeBanner } from './callout';
 import { PAD, flatten, paintTheme, themeName, type Layer, type ThemeName } from './backgrounds';
 import {
   INSET,
@@ -22,6 +22,7 @@ import {
 } from './boardArt';
 import { createEffects, type Spawn } from './effects';
 import { computeLayout, type Layout } from './layout';
+import { themeForLevel } from '../levels/themes';
 import { createMotion } from './motion';
 import { GLASS, RANK_STYLES, SEA, type GlassId } from './palette';
 import { drawTile } from './tileArt';
@@ -749,7 +750,12 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
         for (const label of labels) label.row++;
       }
       for (const event of events) reactTo(event, state.config.lockTicks);
-      const banner = tally.read(events, state.chain);
+      const { mode, timeLimit } = state.config;
+      // In Endless a level that brings a new place is already announced by name.
+      const news = events.filter(
+        (e) => !(e.type === 'levelUp' && mode === 'endless' && themeForLevel(e.level).firstLevel === e.level),
+      );
+      const banner = tally.read(news, state.chain) ?? (mode === 'sprint' ? timeBanner(timeLimit - state.tick) : null);
       if (banner) callout.show(banner, layout);
       remember(state);
     },

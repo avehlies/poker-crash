@@ -1,5 +1,5 @@
 import type { GameState } from '../core';
-import { cellAt, columnAt, dragTo, startDrag, type BoardGeometry, type Drag } from './drag';
+import { columnAt, dragTo, pressedCell, startDrag, type BoardGeometry, type Drag } from './drag';
 import type { Slide } from './slider';
 
 export interface PointerTarget {
@@ -31,8 +31,7 @@ export function listenPointer(element: HTMLElement, target: PointerTarget) {
     const state = target.state();
     if (!state || drag || event.button !== 0) return;
     const { x, y } = local(event);
-    const { columns, rows } = state.config;
-    const cell = cellAt(target.geometry(), x, y, columns, rows);
+    const cell = pressedCell(state, target.geometry(), x, y);
     if (cell && target.tap?.(cell.col, cell.row)) {
       event.preventDefault();
       return;
