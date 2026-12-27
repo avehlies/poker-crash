@@ -1,6 +1,7 @@
 import { Application, Container, Graphics, NineSliceSprite, Sprite, Text, Texture } from 'pixi.js';
 import type { GameEvent, GameState, HandType, MatchedHand, Position } from '../core';
 import { createAmbient } from './ambient';
+import { createCallout, createTally } from './callout';
 import { PAD, paintTheme, themeName, type Layer, type ThemeName } from './backgrounds';
 import {
   INSET,
@@ -243,6 +244,9 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
   for (const sprite of bubbles) sprite.texture = bubbleArt;
   const labels: Label[] = [];
   const position = { col: 0, row: 0 };
+  const tally = createTally();
+  const callout = createCallout(shadeArt, words);
+  world.addChild(callout.edge, callout.box);
 
   function tileTexture(rank: number, suit: number, coat?: string): Texture {
     const key = `${rank}.${suit}.${coat ?? ''}`;
@@ -344,6 +348,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     const rebuild = rescaled || next.cell !== layout.cell;
     const redraw = rebuild || next.x !== layout.x || next.y !== layout.y;
     layout = next;
+    if (redraw) callout.clear();
     if (rebuild) {
       buildTextures();
       effects.clear();
@@ -677,6 +682,8 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     reset(state: GameState) {
       motion.reset(state);
       clearLabels();
+      callout.clear();
+      tally.reset();
       effects.clear();
       strengths.clear();
       order.clear();
@@ -698,6 +705,8 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
         for (const label of labels) label.row++;
       }
       for (const event of events) reactTo(event, state.config.lockTicks);
+      const banner = tally.read(events, state.chain);
+      if (banner) callout.show(banner, layout);
       remember(state);
     },
 
@@ -885,6 +894,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
         if (!reduced && t < 0.85) spray(top + cell * 0.2);
       }
       effects.update(elapsed / 1000);
+      callout.update(elapsed, reduced);
       if (flashLeft > 0) backdrop.tint = mix(0xffffff, 0x8ef0dc, flashLeft / 220);
 
       // The board stays out of sight for the whole pause, so it is not a planning tool.
