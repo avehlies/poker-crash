@@ -2,7 +2,7 @@ import { Application, Container, Graphics, NineSliceSprite, Sprite, Text, Textur
 import type { GameEvent, GameState, HandType, MatchedHand, Position } from '../core';
 import { createAmbient } from './ambient';
 import { createCallout, createTally, timeBanner } from './callout';
-import { PAD, paintTheme, themeName, type Layer, type ThemeName } from './backgrounds';
+import { PAD, flatten, paintTheme, themeName, type Layer, type ThemeName } from './backgrounds';
 import {
   INSET,
   PILL_END,
@@ -102,7 +102,9 @@ interface LooseEvent {
 
 export async function createScene(host: HTMLElement, columns: number, rows: number) {
   const app = new Application();
-  const ratio = () => Math.min(window.devicePixelRatio || 1, 2);
+  /** 0 draws everything; 1 holds the scenery still; 2 also draws fewer pixels. */
+  let tier = 0;
+  const ratio = () => Math.min(window.devicePixelRatio || 1, tier === 2 ? 1.25 : 2);
   await app.init({
     preference: 'webgl',
     // Smooths the few drawn edges. Dense screens do not need it, and on phones it
@@ -285,13 +287,19 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     for (const { sprite } of layers) sprite.destroy({ texture: true, textureSource: true });
     scenery.removeChildren();
     const scale = Math.min(resolution, 1.5);
-    layers = paintTheme(theme, screenWidth, screenHeight, scale).map((layer) => {
+    const painted = paintTheme(theme, screenWidth, screenHeight, scale);
+    // A still picture is one layer, so each pixel behind the board is blended once.
+    layers = (tier > 0 ? [flatten(painted, screenWidth, screenHeight, scale)] : painted).map((layer) => {
       const sprite = new Sprite(Texture.from(layer.canvas));
       sprite.scale.set(1 / scale);
       sprite.position.set(-PAD, layer.y);
       scenery.addChild(sprite);
       return { layer, sprite };
     });
+    if (tier > 0) {
+      ambient.clear();
+      return;
+    }
     ambient.build(theme, screenWidth, screenHeight);
     // Behind everything but the sky, and over everything.
     scenery.addChildAt(ambient.back, 1);
@@ -698,6 +706,13 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       glass = next;
       // Sprites are retargeted on the next draw.
       buildTextures();
+    },
+
+    /** See `tier`. The next resize() rebuilds what changed. */
+    setQuality(next: 0 | 1 | 2) {
+      if (next === tier) return;
+      tier = next;
+      resolution = 0;
     },
 
     /** Flat tiles with larger glyphs. */

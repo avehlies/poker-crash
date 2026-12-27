@@ -5,6 +5,7 @@ import { OUTFITS, type OutfitId } from '../ui/pim';
 import { BEST_HANDS, type BestHand } from './bestHand';
 import { dailyConfig, type DailyResult } from './daily';
 import { parseInputs, type DailyInputs } from './dailyReplay';
+import { GRAPHICS, type Graphics } from './quality';
 import { STRETCHES } from './share';
 
 export const SAVE_KEY = 'pokerCrash.save';
@@ -22,6 +23,7 @@ export interface Settings {
   /** 'on' means motion is reduced. */
   reducedMotion: MotionSetting;
   highContrast: boolean;
+  graphics: Graphics;
   /** Which hand the on-screen buttons favour. */
   hand: 'right' | 'left';
   vibration: boolean;
@@ -57,6 +59,7 @@ export const defaultSettings = (): Settings => ({
   muted: false,
   reducedMotion: 'system',
   highContrast: false,
+  graphics: 'auto',
   hand: 'right',
   vibration: true,
   glass: 'shore',
@@ -128,6 +131,7 @@ export function migrate(stored: string | null, legacyBest: string | null = null)
       muted: flag(s.muted, d.muted),
       reducedMotion: oneOf(s.reducedMotion, ['system', 'on', 'off'], d.reducedMotion),
       highContrast: flag(s.highContrast, d.highContrast),
+      graphics: oneOf(s.graphics, GRAPHICS, d.graphics),
       hand: oneOf(s.hand, ['right', 'left'], d.hand),
       vibration: flag(s.vibration, d.vibration),
       glass: oneOf(s.glass, Object.keys(GLASS) as GlassId[], d.glass),

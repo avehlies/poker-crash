@@ -374,6 +374,7 @@ export function createAmbient() {
   return {
     back,
     layer,
+    clear,
     build(theme: ThemeName, width: number, height: number) {
       clear();
       THEME_BUILDERS[theme](width, height);

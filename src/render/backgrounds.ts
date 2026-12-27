@@ -1142,3 +1142,16 @@ export function paintVeil(width: number, height: number): HTMLCanvasElement {
   ctx.fillRect(-1, -1, 2, 2);
   return canvas;
 }
+
+/** The layers and the veil as one picture, at rest. */
+export function flatten(layers: readonly Layer[], width: number, height: number, scale: number): Layer {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil((width + PAD * 2) * scale);
+  canvas.height = Math.ceil((height + PAD) * scale);
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    for (const layer of layers) ctx.drawImage(layer.canvas, 0, Math.round(layer.y * scale));
+    ctx.drawImage(paintVeil(width, height), PAD * scale, 0, width * scale, height * scale);
+  }
+  return { canvas, y: 0, drift: 0, period: 1, bob: 0 };
+}

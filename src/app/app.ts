@@ -20,6 +20,7 @@ import { createAccumulator } from './loop';
 import { BEST_HANDS } from './bestHand';
 import { newSeed } from './platform';
 import { nextPuzzle, unlockedPuzzles } from './puzzles';
+import { createQuality, GRAPHICS, SAVER_DRAW_MS } from './quality';
 import { canFullscreen, createWakeLock, toggleFullscreen } from './pwa';
 import { clearRun, clearRuns, defaultProgress, loadRun, loadSave, saveRun, writeSave, type Progress } from './save';
 import { scoreSubmission } from './scoreMessage';
@@ -74,6 +75,7 @@ export async function startApp(root: HTMLElement) {
   const audio = createAudio();
   const wakeLock = createWakeLock();
   const accumulator = createAccumulator();
+  const quality = createQuality();
 
   let screen: Screen = 'title';
   let device: Device = 'keyboard';
@@ -161,6 +163,8 @@ export async function startApp(root: HTMLElement) {
     scene.setReducedMotion(s.reducedMotion === 'system' ? null : s.reducedMotion === 'on');
     scene.setHighContrast(s.highContrast);
     applyLooks();
+    quality.choose(s.graphics);
+    scene.setQuality(quality.tier);
     ui.settings(s, canFullscreen());
     writeSave(save);
   }
@@ -682,6 +686,7 @@ export async function startApp(root: HTMLElement) {
       if (name === 'toggle-muted') settings.muted = !settings.muted;
       else if (name === 'toggle-highContrast') settings.highContrast = !settings.highContrast;
       else if (name === 'toggle-vibration') settings.vibration = !settings.vibration;
+      else if (name === 'toggle-graphics') settings.graphics = GRAPHICS[(GRAPHICS.indexOf(settings.graphics) + 1) % GRAPHICS.length]!;
       else if (name === 'toggle-hand') settings.hand = settings.hand === 'right' ? 'left' : 'right';
       else {
         const next = { system: 'on', on: 'off', off: 'system' } as const;
@@ -986,9 +991,13 @@ export async function startApp(root: HTMLElement) {
   let last = performance.now();
   let drawnAt = -Infinity;
   let drawnScreen: Screen | null = null;
+  /** The last frame drew nothing, so this one's timing shows the display's own pace. */
+  let rested = false;
   function frame(now: number) {
     const elapsed = now - last;
     last = now;
+    if (rested) quality.idle(elapsed);
+    rested = true;
     pollGamepads(now);
     if (screen === 'playing' && !loopPaused) {
       for (let n = accumulator.advance(elapsed); n > 0 && screen === 'playing'; n--) tick();
@@ -1000,8 +1009,12 @@ export async function startApp(root: HTMLElement) {
     // A new screen or size is drawn at once.
     const resized = scene.resize();
     guide();
-    const wait = Math.max(playing ? PLAY_DRAW_MS : MENU_DRAW_MS, DEBUG_DRAW_MS);
+    const playDraw = save.settings.graphics === 'saver' ? SAVER_DRAW_MS : PLAY_DRAW_MS;
+    const wait = Math.max(playing ? playDraw : MENU_DRAW_MS, DEBUG_DRAW_MS);
     if (!resized && screen === drawnScreen && now - drawnAt < wait) return;
+    rested = false;
+    if (!playing || resized || screen !== drawnScreen) quality.interrupt();
+    else if (!DEBUG_DRAW_MS && quality.drawn(now - drawnAt)) scene.setQuality(quality.tier);
     drawnAt = now;
     drawnScreen = screen;
     // Under a finger the cursor only marks the tile being dragged, or the one to break.

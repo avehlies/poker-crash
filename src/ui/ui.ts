@@ -271,6 +271,14 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
     return button;
   }
 
+  // The puzzle under the finger, pointer or focus is named above the grid.
+  for (const type of ['focusin', 'pointerover'] as const) {
+    find('#puzzle-grid').addEventListener(type, (event) => {
+      const name = (event.target as Element).closest<HTMLElement>('[data-name]')?.dataset.name;
+      if (name) setText('#puzzle-name', name);
+    });
+  }
+
   setPim('idle');
   setSwell(0);
 
@@ -500,6 +508,7 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       label('highContrast', `High contrast: ${onOff(settings.highContrast)}`);
       label('hand', `Buttons: ${settings.hand}-handed`);
       label('vibration', `Vibration: ${onOff(settings.vibration)}`);
+      label('graphics', `Graphics: ${settings.graphics === 'saver' ? 'battery saver' : settings.graphics}`);
       find('[data-action="fullscreen"]').hidden = !fullscreen;
       root.dataset.hand = settings.hand;
       root.toggleAttribute('data-still', settings.reducedMotion === 'on');
@@ -510,13 +519,18 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
 
     puzzles(cards: readonly PuzzleCard[]) {
       const groups = [...new Set(cards.map((c) => c.group))];
+      const solved = (list: readonly PuzzleCard[]) => list.filter((c) => c.solved).length;
+      setText('#puzzle-count', `${solved(cards)} of ${cards.length} solved`);
       find('#puzzle-grid').replaceChildren(
         ...groups.flatMap((group) => {
           const heading = document.createElement('h3');
-          heading.textContent = group;
+          const inGroup = cards.filter((c) => c.group === group);
+          const count = document.createElement('small');
+          count.textContent = `${solved(inGroup)} / ${inGroup.length}`;
+          heading.append(group, ' ', count);
           const grid = document.createElement('div');
           grid.className = 'puzzle-row';
-          for (const card of cards.filter((c) => c.group === group)) {
+          for (const card of inGroup) {
             const button = document.createElement('button');
             button.type = 'button';
             button.dataset.action = card.id;
@@ -526,6 +540,7 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
             const state = card.solved ? ', solved' : card.open ? '' : ', locked';
             button.setAttribute('aria-label', `Puzzle ${card.number}: ${card.name}${state}`);
             button.title = card.name;
+            button.dataset.name = `${card.number}. ${card.name}`;
             grid.append(button);
           }
           return [heading, grid];
