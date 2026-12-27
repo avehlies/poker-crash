@@ -158,7 +158,7 @@ function scramble(rng: Rng, board: Board, swaps: number): void {
   }
 }
 
-function candidate(rng: Rng, s: Slot): Board | null {
+export function candidate(rng: Rng, s: Pick<Slot, 'recipes' | 'min' | 'swaps'>): Board | null {
   const recipe = s.recipes[randomInt(rng, s.recipes.length)]!;
   const columns: number[][] = Array.from({ length: W }, () => []);
   // Undo clears: the last hand to clear goes in first.
@@ -183,7 +183,7 @@ const silhouette = (board: Board) => {
 };
 
 /** Board pattern up to renaming of ranks and suits, and mirroring. */
-function pattern(board: Board): string {
+export function pattern(board: Board): string {
   const read = (mirror: boolean) => {
     const ranks = new Map<number, number>(), suits = new Map<number, number>();
     const id = (map: Map<number, number>, key: number) => map.get(key) ?? (map.set(key, map.size), map.size - 1);
@@ -326,4 +326,5 @@ ${entries.join('\n')}
   );
 }
 
-main();
+// The daily pool borrows the board maker, without writing the campaign.
+if (process.argv[1]?.endsWith('generate.ts')) main();

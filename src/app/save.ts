@@ -4,6 +4,7 @@ import { GLASS, type GlassId } from '../render/palette';
 import { OUTFITS, type OutfitId } from '../ui/pim';
 import { BEST_HANDS, type BestHand } from './bestHand';
 import { dailyConfig, type DailyResult } from './daily';
+import type { PuzzleDay } from './dailyPuzzle';
 import { parseInputs, type DailyInputs } from './dailyReplay';
 import { GRAPHICS, type Graphics } from './quality';
 import { STRETCHES } from './share';
@@ -44,6 +45,8 @@ export interface Progress {
   rotateDismissed: boolean;
   /** Daily Tide results by day number. */
   daily: Record<string, DailyResult>;
+  /** Daily Puzzle records by day number. */
+  puzzleDays: Record<string, PuzzleDay>;
   /** Longest chain and best hand of any finished run. */
   bestChain: number;
   bestHand: BestHand | null;
@@ -76,6 +79,7 @@ export const defaultProgress = (): Progress => ({
   lesson: 0,
   rotateDismissed: false,
   daily: {},
+  puzzleDays: {},
   bestChain: 1,
   bestHand: null,
 });
@@ -110,6 +114,16 @@ function dailyResults(value: unknown): Record<string, DailyResult> {
     };
   }
   return results;
+}
+
+function puzzleDays(value: unknown): Record<string, PuzzleDay> {
+  const days: Record<string, PuzzleDay> = {};
+  for (const [day, entry] of Object.entries(record(value))) {
+    if (!/^[1-9]\d{0,5}$/.test(day) || record(entry) !== entry) continue;
+    const r = record(entry);
+    days[day] = { moves: whole(r.moves), solved: flag(r.solved, false), hint: flag(r.hint, false) };
+  }
+  return days;
 }
 
 /**
@@ -148,6 +162,7 @@ export function migrate(stored: string | null, legacyBest: string | null = null)
       lesson: whole(p.lesson),
       rotateDismissed: flag(p.rotateDismissed, false),
       daily: dailyResults(p.daily),
+      puzzleDays: puzzleDays(p.puzzleDays),
       bestChain: Math.max(1, whole(p.bestChain)),
       bestHand: BEST_HANDS.includes(p.bestHand as BestHand) ? (p.bestHand as BestHand) : null,
     },
