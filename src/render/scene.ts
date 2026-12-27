@@ -103,7 +103,9 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
   const ratio = () => Math.min(window.devicePixelRatio || 1, 2);
   await app.init({
     preference: 'webgl',
-    antialias: true,
+    // Smooths the few drawn edges. Dense screens do not need it, and on phones it
+    // costs about a third of each frame.
+    antialias: ratio() < 2,
     autoDensity: true,
     resolution: ratio(),
     background: SEA.deep,
