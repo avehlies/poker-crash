@@ -42,7 +42,9 @@ const PUZZLE_THEMES: Record<PuzzleGroup, ThemeId> = {
 const TUTORIAL_PAUSE = 100;
 const BANNER_TICKS = 180;
 /** A Back press this soon after a game ends is not meant for the results. */
-const RESULTS_GUARD_MS = 600;
+const RESULTS_GUARD_MS = 1000;
+/** The board keeps moving this long after a game, while the results come in. */
+const END_BEAT_MS = 1500;
 /** Behind a menu only the slow backdrop moves, so draw less often and save power. */
 const MENU_DRAW_MS = 80;
 /**
@@ -1116,7 +1118,8 @@ export async function startApp(root: HTMLElement) {
     const resized = scene.resize();
     guide();
     const playDraw = save.settings.graphics === 'saver' ? SAVER_DRAW_MS : PLAY_DRAW_MS;
-    const wait = Math.max(playing ? playDraw : MENU_DRAW_MS, DEBUG_DRAW_MS);
+    const ending = screen === 'over' && now - overAt < END_BEAT_MS;
+    const wait = Math.max(playing || ending ? playDraw : MENU_DRAW_MS, DEBUG_DRAW_MS);
     if (!resized && screen === drawnScreen && now - drawnAt < wait) return;
     rested = false;
     if (!playing || resized || screen !== drawnScreen) quality.interrupt();

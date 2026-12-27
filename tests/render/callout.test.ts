@@ -34,4 +34,11 @@ describe('callout tally', () => {
     expect(timeBanner(600)?.title).toBe('10 seconds');
     expect(timeBanner(599)).toBeNull();
   });
+
+  it('has the last word when a game ends', () => {
+    const tally = createTally();
+    expect(tally.read([matched(2, 200), { type: 'gameOver', score: 0 }], 2)?.title).toBe('Swamped!');
+    expect(tally.read([{ type: 'finished', reason: 'time', score: 0 }], 1)?.title).toBe('Time!');
+    expect(tally.read([{ type: 'finished', reason: 'stuck', score: 0 }], 1)).toBeNull();
+  });
 });
