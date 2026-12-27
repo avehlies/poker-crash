@@ -124,8 +124,8 @@ export const PAGE = `
      <div class="menu">
        ${button('toggle-muted', '')}${button('toggle-reducedMotion', '')}
        ${button('toggle-highContrast', '')}${button('toggle-hand', '')}
-       ${button('toggle-vibration', '')}${button('fullscreen', 'Fullscreen')}
-       ${button('reset-progress', 'Reset progress')}${button('back', 'Back')}
+       ${button('toggle-vibration', '')}${button('toggle-graphics', '')}
+       ${button('fullscreen', 'Fullscreen')}${button('reset-progress', 'Reset progress')}${button('back', 'Back')}
      </div>`,
   )}
   ${panel(

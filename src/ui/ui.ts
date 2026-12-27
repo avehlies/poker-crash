@@ -500,6 +500,7 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       label('highContrast', `High contrast: ${onOff(settings.highContrast)}`);
       label('hand', `Buttons: ${settings.hand}-handed`);
       label('vibration', `Vibration: ${onOff(settings.vibration)}`);
+      label('graphics', `Graphics: ${settings.graphics === 'saver' ? 'battery saver' : settings.graphics}`);
       find('[data-action="fullscreen"]').hidden = !fullscreen;
       root.dataset.hand = settings.hand;
       root.toggleAttribute('data-still', settings.reducedMotion === 'on');
