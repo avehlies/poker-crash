@@ -1,0 +1,50 @@
+/** Looks earned by playing: glass for the tiles and outfits for Pim. Pure. */
+import type { GlassId } from '../render/palette';
+import type { OutfitId } from '../ui/pim';
+import { BEST_HANDS, type BestHand } from './bestHand';
+import { streaks } from './daily';
+import type { Progress } from './save';
+
+interface Look<Id extends string> {
+  id: Id;
+  name: string;
+  /** How it is earned, as the player reads it. */
+  rule: string;
+  earned: (progress: Progress) => boolean;
+}
+
+const SPRINT_GOAL = 3000;
+const ENDLESS_GOAL = 10000;
+const PUZZLE_GOAL = 10;
+
+const chainOf = (p: Progress) => Math.max(p.bestChain, 1, ...Object.values(p.daily).map((r) => r.chain));
+const handAtLeast = (p: Progress, hand: BestHand) =>
+  [p.bestHand, ...Object.values(p.daily).map((r) => r.hand)].some(
+    (h) => !!h && BEST_HANDS.indexOf(h) >= BEST_HANDS.indexOf(hand),
+  );
+/** The longest streak ever does not depend on which day it is. */
+const longestStreak = (p: Progress) => streaks(p.daily, 0).longest;
+
+export const GLASS_LOOKS: readonly Look<GlassId>[] = [
+  { id: 'shore', name: 'Shore glass', rule: 'Yours from the start', earned: () => true },
+  { id: 'sunset', name: 'Sunset', rule: 'Finish a Daily Tide', earned: (p) => Object.keys(p.daily).length > 0 },
+  { id: 'coralReef', name: 'Coral reef', rule: `Solve ${PUZZLE_GOAL} puzzles`, earned: (p) => p.solved.length >= PUZZLE_GOAL },
+  { id: 'deepWater', name: 'Deep water', rule: 'Score 3,000 in Sprint', earned: (p) => p.bestSprint >= SPRINT_GOAL },
+  { id: 'moonstone', name: 'Moonstone', rule: 'Score 10,000 in Endless', earned: (p) => p.bestEndless >= ENDLESS_GOAL },
+];
+
+export const OUTFIT_LOOKS: readonly Look<OutfitId>[] = [
+  { id: 'oilskin', name: 'Oilskin', rule: 'Yours from the start', earned: () => true },
+  { id: 'harbor', name: 'Harbor scarf', rule: 'Finish Learn', earned: (p) => p.tutorialDone },
+  { id: 'diver', name: 'Diver', rule: 'Make a 3-chain', earned: (p) => chainOf(p) >= 3 },
+  { id: 'frost', name: 'Snow cap', rule: 'Make a full house', earned: (p) => handAtLeast(p, 'fullHouse') },
+  { id: 'captain', name: 'Captain', rule: '3-day Daily Tide streak', earned: (p) => longestStreak(p) >= 3 },
+];
+
+/** The names of everything earned, to tell what a game has just added. */
+export const earnedLooks = (progress: Progress): string[] =>
+  [...GLASS_LOOKS, ...OUTFIT_LOOKS].filter((look) => look.earned(progress)).map((look) => look.name);
+
+/** The chosen look if it has been earned, else the first. */
+export const worn = <Id extends string>(looks: readonly Look<Id>[], chosen: Id, progress: Progress): Id =>
+  looks.find((look) => look.id === chosen && look.earned(progress))?.id ?? looks[0]!.id;

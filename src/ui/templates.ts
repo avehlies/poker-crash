@@ -100,6 +100,7 @@ export const PAGE = `
        ${button('endless', 'Endless')}${button('sprint', 'Sprint (3 min)')}
        ${button('puzzles', 'Puzzles')}${button('learn', 'Learn')}
        ${button('howto', 'How to play')}${button('settings', 'Settings')}
+       ${button('looks', 'Looks')}
      </div>
      <p class="best-line"></p>`,
   )}
@@ -130,8 +131,16 @@ export const PAGE = `
   ${panel(
     'confirm',
     'Reset progress?',
-    `<h2>Reset progress?</h2><p>Best scores, solved puzzles, Daily Tide results, streaks and the tutorial mark will be washed away. Settings stay.</p>
+    `<h2>Reset progress?</h2><p>Best scores, solved puzzles, Daily Tide results, streaks, earned looks and the tutorial mark will be washed away. Settings stay.</p>
      ${button('back', 'Keep them')}${button('confirm-reset', 'Yes, reset')}`,
+  )}
+  ${panel(
+    'looks',
+    'Looks',
+    `<h2>Looks</h2>
+     <h3>Tile glass</h3><div id="glass-looks" class="looks"></div>
+     <h3>Pim</h3><div id="outfit-looks" class="looks outfits"></div>
+     ${button('back', 'Back')}`,
   )}
   ${panel('puzzles', 'Puzzles', `<h2>Puzzles</h2><div id="puzzle-grid"></div>${button('back', 'Back')}`)}
   ${panel(
@@ -163,6 +172,7 @@ export const PAGE = `
     `<h2 id="over-title"></h2>
      ${keeper('over')}
      <dl class="results" id="results"></dl>
+     <p id="unlocked" hidden></p>
      <div class="menu" id="over-menu"></div>
      <div class="shared"></div>`,
   )}

@@ -25,6 +25,13 @@ Settings hold music and effects volume, mute, reduced motion, high-contrast
 tiles, left- or right-handed buttons, vibration, fullscreen and reset progress.
 They are kept with best scores, daily results and progress in `localStorage`.
 
+## Looks
+
+Five colors of tile glass and five outfits for Pim, chosen under **Looks** on the
+title screen. One of each is free; the rest are earned by playing, and each card
+says how. They change nothing but how the game looks, and high-contrast tiles keep
+their own colors.
+
 ## Sharing
 
 Daily results, any played day on the Daily Tide screen, and Sprint and Endless
