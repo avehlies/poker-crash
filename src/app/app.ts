@@ -136,6 +136,8 @@ export async function startApp(root: HTMLElement) {
     ui.setArmed(value);
   }
 
+  const lessonStep = () => Math.min(save.progress.lesson, TUTORIAL.length - 1);
+
   function show(next: Screen, focus?: string) {
     screen = next;
     view++;
@@ -146,7 +148,7 @@ export async function startApp(root: HTMLElement) {
     root.classList.toggle('veiled', next !== 'playing' && next !== 'over');
     if (next === 'title') {
       refreshDailyButton();
-      ui.newcomer(isNewcomer(save.progress));
+      ui.newcomer(isNewcomer(save.progress), lessonStep(), TUTORIAL.length);
     }
     ui.show(next, focus);
     wakeLock.set(next === 'playing');
@@ -332,6 +334,10 @@ export async function startApp(root: HTMLElement) {
     const step = TUTORIAL[index]!;
     const state = newStepGame(step);
     Object.assign(tutorial, { index, verdict: 'playing', wait: 0, target: swellTargetId(step, state), dirty: false });
+    if (save.progress.lesson !== index) {
+      save.progress.lesson = index;
+      writeSave(save);
+    }
     begin('tutorial', createSession({ seed: 1, state, cursor: { col: 2, row: 0 } }));
     setTheme('lowTide');
     ui.setPim('idle', step.pim);
@@ -409,6 +415,7 @@ export async function startApp(root: HTMLElement) {
 
   function finishTutorial() {
     save.progress.tutorialDone = true;
+    save.progress.lesson = 0;
     end({
       title: 'You’re ready!',
       mood: 'amazed',
@@ -633,7 +640,8 @@ export async function startApp(root: HTMLElement) {
     }
     if (screen !== 'playing') audio.play(name === 'back' ? 'menuBack' : 'menuConfirm');
     if (name === 'endless' || name === 'sprint') startRun(name);
-    else if (name === 'learn') startStep(0);
+    // A newcomer carries on from the step they left.
+    else if (name === 'learn') startStep(isNewcomer(save.progress) ? lessonStep() : 0);
     else if (name === 'daily') openDaily();
     else if (name === 'daily-play') startDaily(page.selected);
     else if (name === 'daily-calendar') quit('daily');
