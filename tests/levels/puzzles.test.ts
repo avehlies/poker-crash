@@ -19,13 +19,13 @@ function pattern(layout: readonly string[]): string {
 }
 
 describe('puzzles', () => {
-  it('has 30 in four groups with unique ids, names and layouts', () => {
-    expect(PUZZLES).toHaveLength(30);
+  it('has 42 in five groups with unique ids, names and layouts', () => {
+    expect(PUZZLES).toHaveLength(42);
     expect(PUZZLES.map((p) => p.group)).toEqual([
-      ...Array(6).fill('Shore'), ...Array(9).fill('Reef'), ...Array(9).fill('Deep'), ...Array(6).fill('Trench'),
+      ...Array(6).fill('Shore'), ...Array(9).fill('Reef'), ...Array(9).fill('Deep'), ...Array(6).fill('Trench'), ...Array(12).fill('Harbor'),
     ]);
     for (const key of [PUZZLES.map((p) => p.id), PUZZLES.map((p) => p.name), PUZZLES.map((p) => pattern(p.layout))]) {
-      expect(new Set(key).size).toBe(30);
+      expect(new Set(key).size).toBe(42);
     }
   });
 
@@ -52,8 +52,16 @@ describe('puzzles', () => {
       expect(shapes[i]).toContain(shape),
     );
     for (const p of played.slice(6, 24)) expect(p.maxChain).toBeGreaterThanOrEqual(2);
-    for (const p of played.slice(24)) expect(p.maxChain >= 3 || new Set(p.hands).size > 1).toBe(true);
+    for (const p of played.slice(24, 30)) expect(p.maxChain >= 3 || new Set(p.hands).size > 1).toBe(true);
     expect(played[29]!.hands).toContain('royalFlush');
+  });
+
+  it('ramps the harbor from four moves to six, every one with a chain', () => {
+    const harbor = PUZZLES.slice(30);
+    const limits = harbor.map((p) => p.moveLimit);
+    expect(limits).toEqual([...limits].sort((a, b) => a - b));
+    expect([limits[0], limits.at(-1)]).toEqual([4, 6]);
+    for (const p of harbor) expect(replay(p.layout, p.solution).maxChain, p.id).toBeGreaterThanOrEqual(2);
   });
 
   it('has a solver that agrees with the core', () => {

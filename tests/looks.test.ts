@@ -14,11 +14,11 @@ describe('looks', () => {
       ...defaultProgress(),
       daily: { 1: day(), 2: day(), 3: day() },
       solved: Array.from({ length: 10 }, (_, i) => `puzzle-${i}`),
-      bestSprint: 3000,
-      bestEndless: 10000,
+      bestSprint: 8000,
+      bestEndless: 15000,
       tutorialDone: true,
       bestChain: 3,
-      bestHand: 'fullHouse' as const,
+      bestHand: 'straight' as const,
     };
     expect(earnedLooks(progress)).toHaveLength(GLASS_LOOKS.length + OUTFIT_LOOKS.length);
   });

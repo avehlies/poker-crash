@@ -26,17 +26,28 @@ const rng = { rng: 0xda11 };
 const seen = new Set<string>();
 const entries: string[] = [];
 
+/** Boards with the same column heights: how many of each, and the last used. */
+const shapes = new Map<string, number>();
+let last = '';
+const MOST_ALIKE = 8;
+
 while (entries.length < COUNT) {
-  // Mostly three moves, every third day or so four.
-  const par = randomInt(rng, 3) === 0 ? 4 : 3;
+  // Every third day or so takes four moves. Decided by the day, so that the
+  // harder boards being rarer to find does not make them rarer to play.
+  const par = entries.length % 3 === 2 ? 4 : 3;
   const recipe = RECIPES[randomInt(rng, RECIPES.length)]!;
   const board = candidate(rng, { recipes: [[...recipe]], min: par, swaps: par + 1 });
   if (!board || seen.has(pattern(board))) continue;
   const solution = solve(board, par, 20_000);
   if (!solution || solution === 'tooBig' || solution.depth !== par || solution.count > 8) continue;
   const layout = formatLayout(board);
+  const rows = layout.map((line) => line.split(' '));
+  const shape = rows[0]!.map((_, col) => rows.filter((row) => row[col] !== '..').length).join('');
+  if (shape === last || (shapes.get(shape) ?? 0) >= MOST_ALIKE) continue;
   if (replay(layout, solution.moves).maxChain < 2) continue;
   seen.add(pattern(board));
+  shapes.set(shape, (shapes.get(shape) ?? 0) + 1);
+  last = shape;
   const [{ col, row, dir }] = solution.moves as [(typeof solution.moves)[number]];
   entries.push(`  ['${layout.join('/')}', ${par}, ${col}, ${row}, ${dir}],`);
   if (entries.length % 50 === 0) console.log(entries.length, `${process.uptime().toFixed(0)}s`);

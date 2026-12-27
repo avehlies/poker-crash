@@ -1,10 +1,10 @@
 /*
- * Four painted seascapes. Each is a few layers painted once into canvases; the
+ * Five painted seascapes. Each is a few layers painted once into canvases; the
  * scene only slides them about. Gradients throughout, never blurs, which are
  * too slow to repaint on a resize. Light comes from the upper right.
  */
 
-export const THEMES = ['low-tide', 'kelp-market', 'storm-drain', 'ice-shelf'] as const;
+export const THEMES = ['low-tide', 'kelp-market', 'storm-drain', 'ice-shelf', 'night-harbor'] as const;
 export type ThemeName = (typeof THEMES)[number];
 
 export interface Layer {
@@ -1051,7 +1051,122 @@ function iceShelf(): LayerSpec[] {
   ];
 }
 
+// ------------------------------------------------------------- Night Harbor
+
+/** Windows of the hill town, shared with the lights that flicker over them. */
+export function harborWindows(w: number, h: number): Spot[] {
+  const rand = rng(87);
+  const sea = h * 0.56;
+  const spots: Spot[] = [];
+  for (let i = 0; i < 26; i++) {
+    // Two clusters, clear of the middle where the board sits.
+    const side = i % 2 ? 0.02 + rand() * 0.26 : 0.66 + rand() * 0.24;
+    spots.push({ x: w * side, y: sea - 6 - rand() * Math.min(h * 0.13, w * 0.2), r: 1.6 + rand() * 1.6 });
+  }
+  return spots;
+}
+
+function boat(ctx: Ctx, x: number, y: number, s: number, hull: string, lit: string) {
+  glow(ctx, x, y + s * 0.22, s * 1.2, '3,8,22', 0.55, 0.28);
+  line(ctx, '#0c1228', Math.max(1.5, s * 0.035), [[x, y - s * 0.05], [x, y - s * 1.15]]);
+  line(ctx, 'rgba(190,205,240,0.35)', 1, [[x - s * 0.8, y - s * 0.1], [x, y - s * 1.1], [x + s * 0.85, y - s * 0.12]]);
+  // A furled sail along the boom.
+  line(ctx, '#c9c4d8', s * 0.09, [[x + s * 0.02, y - s * 0.34], [x + s * 0.55, y - s * 0.27]]);
+  fill(ctx, down(ctx, y - s * 0.15, y + s * 0.28, [[0, lit], [1, hull]]), () => {
+    ctx.moveTo(x - s * 0.85, y - s * 0.14);
+    ctx.quadraticCurveTo(x, y + s * 0.04, x + s * 0.92, y - s * 0.18);
+    ctx.quadraticCurveTo(x + s * 0.6, y + s * 0.3, x, y + s * 0.3);
+    ctx.quadraticCurveTo(x - s * 0.62, y + s * 0.3, x - s * 0.85, y - s * 0.14);
+  });
+  line(ctx, 'rgba(255,226,170,0.6)', 1.5, [[x - s * 0.82, y - s * 0.13], [x, y + s * 0.02], [x + s * 0.89, y - s * 0.17]]);
+  lantern(ctx, x, y - s * 0.62, s * 0.07);
+}
+
+function nightHarbor(): LayerSpec[] {
+  return [
+    {
+      top: 0,
+      paint(ctx, w, h) {
+        const sea = h * 0.56;
+        band(ctx, w, 0, sea, [[0, '#0a0b26'], [0.45, '#1b1a4a'], [0.75, '#3c2f66'], [0.92, '#7a4a6e'], [1, '#b06a68']]);
+        const rand = rng(81);
+        const count = Math.round((w * h) / 5200);
+        for (let i = 0; i < count; i++) {
+          const y = rand();
+          oval(ctx, `rgba(232,228,255,${(1 - y) * (0.25 + rand() * 0.6)})`, rand() * w, y * sea * 0.82, 0.4 + rand() * rand() * 1.2, 0.4 + rand() * 0.6);
+        }
+        for (const [x, y, s] of [[0.2, 0.2, 0.16], [0.62, 0.3, 0.12], [0.46, 0.09, 0.09]] as const) {
+          cloud(ctx, w * x, h * y, Math.min(w, h) * s, { shade: '22,20,58', body: '50,42,92', lit: '120,92,150' }, 0.75, Math.round(x * 100));
+        }
+        band(ctx, w, sea, h, [[0, '#5a4670'], [0.06, '#2c2c5e'], [0.45, '#131a40'], [1, '#080c24']]);
+        swells(ctx, '150,150,220', w, sea + 3, h, 120, 0.3, 83);
+      },
+    },
+    {
+      top: 0.18,
+      bottom: 0.66,
+      drift: 3,
+      period: 70,
+      paint(ctx, w, h) {
+        const sea = h * 0.56;
+        const tall = Math.min(h * 0.16, w * 0.24);
+        for (const [points, seed] of [
+          [[[-PAD, sea], [-PAD, sea - tall * 0.9], [w * 0.1, sea - tall], [w * 0.22, sea - tall * 0.55], [w * 0.36, sea]], 3],
+          [[[w * 0.6, sea], [w * 0.74, sea - tall * 0.7], [w * 0.86, sea - tall * 0.62], [w + PAD, sea - tall * 0.95], [w + PAD, sea]], 5],
+        ] as const) {
+          headland(ctx, points as unknown as Point[], sea, { top: '#242150', bottom: '#14153a', lit: '150,130,200', shadow: '4,4,22', crest: 'rgba(190,160,220,0.3)' }, seed);
+        }
+        for (const spot of harborWindows(w, h)) {
+          glow(ctx, spot.x, spot.y, spot.r * 6, '255,190,100', 0.3);
+          ctx.fillStyle = '#ffd98a';
+          ctx.fillRect(spot.x - spot.r * 0.7, spot.y - spot.r, spot.r * 1.4, spot.r * 1.9);
+          // Its light trailing down the water.
+          for (let k = 1; k < 5; k++) line(ctx, `rgba(255,192,110,${0.34 - k * 0.06})`, 1.5, [[spot.x - spot.r * 1.5, sea + k * 7 + spot.r * 2], [spot.x + spot.r * 1.5, sea + k * 7 + spot.r * 2]]);
+        }
+        const { lighthouse: spot } = sceneSpots(w, h);
+        pebble(ctx, spot.x, sea + 2, spot.r * 0.3, '#39356a', '#15143a');
+        lighthouse(ctx, spot.x, sea - spot.r * 0.12, spot.r);
+      },
+    },
+    {
+      top: 0.55,
+      bottom: 0.93,
+      drift: 8,
+      period: 31,
+      bob: 3,
+      paint(ctx, w, h) {
+        const s = Math.max(48, Math.min(w, h) * 0.12);
+        boat(ctx, w * 0.12, h * 0.69, s, '#24173c', '#7a3d5a');
+        boat(ctx, w * 0.62, h * 0.63, s * 0.55, '#141c3c', '#3f5a86');
+        boat(ctx, w * 0.89, h * 0.75, s * 1.15, '#102a34', '#2f7d78');
+      },
+    },
+    {
+      top: 0.68,
+      drift: 0,
+      paint(ctx, w, h) {
+        // The stone quay the player is standing on.
+        const lip = h * 0.91;
+        ctx.fillStyle = down(ctx, lip, h, [[0, '#3a3560'], [1, '#14122e']]);
+        ctx.fillRect(-PAD, lip, w + PAD * 2, h + PAD - lip);
+        line(ctx, 'rgba(200,180,235,0.5)', 2, [[-PAD, lip], [w + PAD, lip]]);
+        const rand = rng(85);
+        for (let x = -PAD; x < w + PAD; x += 44 + rand() * 40) line(ctx, 'rgba(8,6,24,0.6)', 2, [[x, lip + 3], [x + rand() * 8 - 4, h + PAD]]);
+        const post = Math.max(30, Math.min(w, h) * 0.075);
+        for (const x of [w * 0.06, w * 0.24, w * 0.78, w * 0.95]) {
+          ctx.fillStyle = linear(ctx, x - post * 0.22, 0, x + post * 0.22, 0, [[0, '#1b142c'], [0.7, '#5a4468'], [1, '#2a1f3e']]);
+          ctx.fillRect(x - post * 0.18, lip - post * 0.9, post * 0.36, post);
+          oval(ctx, '#6a527a', x, lip - post * 0.9, post * 0.22, post * 0.09);
+        }
+        lantern(ctx, w * 0.06, lip - post * 1.35, post * 0.26);
+        lantern(ctx, w * 0.95, lip - post * 1.35, post * 0.26);
+      },
+    },
+  ];
+}
+
 const SPECS: Record<ThemeName, () => LayerSpec[]> = {
+  'night-harbor': nightHarbor,
   'low-tide': lowTide,
   'kelp-market': kelpMarket,
   'storm-drain': stormDrain,

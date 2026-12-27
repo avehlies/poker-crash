@@ -11,7 +11,7 @@ import { stepNote, type Key } from './theory';
 
 export const STEPS_PER_BAR = 16;
 
-export type ThemeName = 'lowTide' | 'kelpMarket' | 'stormDrain' | 'iceShelf';
+export type ThemeName = 'lowTide' | 'kelpMarket' | 'stormDrain' | 'iceShelf' | 'nightHarbor';
 export type Layer = 'bass' | 'chords' | 'melody' | 'perc';
 export const LAYERS: readonly Layer[] = ['bass', 'chords', 'melody', 'perc'];
 
@@ -40,7 +40,7 @@ export interface Theme {
   /** Delay of every second sixteenth, as a fraction of a sixteenth. */
   swing: number;
   key: Key;
-  /** Loudness trim so the four themes sit at a similar level. */
+  /** Loudness trim so the themes sit at a similar level. */
   gain: number;
   echo: number;
   sections: readonly [Section, Section];
@@ -240,6 +240,53 @@ export const THEMES: Record<ThemeName, Theme> = {
       kick: 'x...............',
       rim: '........o.......',
       shaker: '....o.......o...',
+    },
+  },
+  nightHarbor: {
+    bpm: 76,
+    swing: 0.22,
+    key: { tonic: 67, scale: 'minor' },
+    gain: 1.05,
+    echo: 0.28,
+    sections: [
+      {
+        chords: [1, 6, 3, 7, 1, 6, 4, 5],
+        melody: [
+          '5:6 3:2 1:4 -:4',
+          "6:4 1':4 3':6 -:2",
+          '5:6 7:2 5:4 3:4',
+          '4:4 2:4 -:8',
+          "5:4 1':4 3':4 2':4",
+          "1':6 6:2 3:8",
+          "4:2 6:2 1':4 6:4 4:4",
+          '5:8 -:8',
+        ],
+      },
+      {
+        chords: [4, 1, 6, 3, 4, 1, 5, 1],
+        melody: [
+          "1':6 2':2 1':4 6:4",
+          '5:6 3:2 5:8',
+          "-:4 6:4 1':4 3':4",
+          "2':6 7:2 5:8",
+          "4':6 3':2 1':4 -:4",
+          "3':4 2':4 1':4 5:4",
+          "7:6 2':2 5':4 2':4",
+          "1':12 -:4",
+        ],
+      },
+    ],
+    bass: '1:6 5:2 8:4 5:4',
+    chordVoice: 'pluck',
+    comp: [
+      [[4, 2], [8, 2], [12, 2]],
+      [[2, 2], [6, 2], [10, 2], [14, 2]],
+    ],
+    melodyVoice: 'marimba',
+    drums: {
+      kick: 'x.........o.....',
+      rim: '......o.......o.',
+      shaker: '..o...o...o...o.',
     },
   },
 };
