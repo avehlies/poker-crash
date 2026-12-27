@@ -154,7 +154,7 @@ export const PAGE = `
      <h3>Pim</h3><div id="outfit-looks" class="looks outfits"></div>
      ${button('back', 'Back')}`,
   )}
-  ${panel('puzzles', 'Puzzles', `<h2>Puzzles</h2><div id="puzzle-grid"></div>${button('back', 'Back')}`)}
+  ${panel('puzzles', 'Puzzles', `<h2>Puzzles</h2><p id="puzzle-count"></p><p id="puzzle-name" aria-hidden="true"></p><div id="puzzle-grid"></div>${button('back', 'Back')}`)}
   ${panel(
     'daily',
     'Daily Tide',

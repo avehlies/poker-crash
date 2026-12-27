@@ -529,6 +529,22 @@ input:focus { outline: 4px solid var(--warm); outline-offset: 2px; border-radius
 .puzzle-row button { position: relative; min-height: 44px; padding: 4px; }
 .puzzle-row button.solved:not(:active) { --top: #2f7d63; --bottom: #1b5443; border-color: var(--accent); }
 .puzzle-row button.solved::after { content: '✓'; position: absolute; top: 0; right: 4px; font-size: 0.75rem; }
+/* Locked: a small padlock under the number. */
+.puzzle-row button:disabled { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; gap: 2px; }
+.puzzle-row button:disabled::before {
+  content: '';
+  order: 1;
+  width: 9px;
+  height: 7px;
+  margin-top: 3px;
+  background: #6f939a;
+  border-radius: 2px;
+  /* The shackle. */
+  box-shadow: 0 -4px 0 -2px var(--deep), 0 -5px 0 -1px #6f939a;
+}
+#puzzle-grid h3 small { font-size: 0.72rem; letter-spacing: 0; color: var(--quiet); }
+#puzzle-count { font-weight: 700; color: var(--quiet); }
+#puzzle-name { min-height: 1.3em; margin: -6px 0 -2px; font-weight: 800; color: var(--warm); }
 
 /* Looks: a picture, a name and how it is earned. */
 .panel[data-screen='looks'] h3 { margin: 4px 0 0; font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
