@@ -744,7 +744,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       remember(state);
     },
 
-    /** Call after every game tick. */
+    /** Call after every game tick. Returns what was just called out on the board, if anything. */
     sync(state: GameState, events: readonly GameEvent[]) {
       motion.sync(state, events);
       // A label lives no longer than its locked tiles, so it never hides movable ones.
@@ -763,6 +763,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       const banner = tally.read(news, state.chain) ?? (mode === 'sprint' ? timeBanner(timeLimit - state.tick) : null);
       if (banner) callout.show(banner, layout);
       remember(state);
+      return banner;
     },
 
     geometry(alpha: number): BoardGeometry {
