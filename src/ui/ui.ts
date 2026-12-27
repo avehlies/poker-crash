@@ -8,7 +8,7 @@ import { PIM_LINES, pimSvg, type OutfitId, type PimMood } from './pim';
 import { PAGE, SWELL_COSTS } from './templates';
 import { formatTime } from './time';
 
-export type Screen = 'title' | 'howto' | 'settings' | 'confirm' | 'looks' | 'puzzles' | 'daily' | 'challenge' | 'playing' | 'paused' | 'over';
+export type Screen = 'title' | 'howto' | 'settings' | 'confirm' | 'records' | 'looks' | 'puzzles' | 'daily' | 'challenge' | 'playing' | 'paused' | 'over';
 
 export interface Hud {
   score: number;
@@ -486,6 +486,20 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       setText('#chain', chain > 1 ? `×${chain}` : '–');
       const gap = rival ? points - rival.score : 0;
       setText('#best', rival ? `${rival.score}${gap ? (gap > 0 ? ' ▼' : ' ▲') : ''}` : best);
+    },
+
+    /** Bests and totals, under a heading for each group. */
+    records(groups: [string, [string, string | number][]][]) {
+      find('#records').replaceChildren(
+        ...groups.flatMap(([name, stats]) => {
+          const heading = document.createElement('h3');
+          heading.textContent = name;
+          const list = document.createElement('dl');
+          list.className = 'results';
+          list.append(...statBoxes(stats));
+          return [heading, list];
+        }),
+      );
     },
 
     bestLine(endless: number, sprint: number, solved: number, total: number) {

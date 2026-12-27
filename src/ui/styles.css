@@ -553,6 +553,16 @@ input:focus { outline: 4px solid var(--warm); outline-offset: 2px; border-radius
 #puzzles-line[hidden] { display: none; }
 .menu button:active:not(:disabled) small { color: var(--deep); }
 
+/* Records: three to a row where they fit, under a heading for each group. */
+#records { display: flex; flex-direction: column; gap: 6px; }
+#records h3 { margin: 4px 0 0; font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
+#records .results { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 6px; }
+#records .results:has(> :nth-child(4)) { grid-template-columns: 1fr 1fr; }
+#records .stat { display: flex; flex-direction: column; justify-content: space-between; }
+#records dt { letter-spacing: 0.06em; }
+#records dd { font-size: 1.15rem; }
+.panel[data-screen='records'] > [data-action='back'] { position: sticky; bottom: 0; z-index: 1; }
+
 /* Looks: a picture, a name and how it is earned. */
 .panel[data-screen='looks'] h3 { margin: 4px 0 0; font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
 .looks { display: flex; flex-direction: column; gap: 8px; }

@@ -21,6 +21,7 @@ import { ghostScore, recordPace } from './ghost';
 import { DAILY_PREFIX, dailyPuzzle, puzzleDayLine, puzzleShareText, puzzleStreak, type PuzzleDay } from './dailyPuzzle';
 import { BEST_HANDS } from './bestHand';
 import { newSeed } from './platform';
+import { records } from './records';
 import { nextPuzzle, unlockedPuzzles } from './puzzles';
 import { createQuality, GRAPHICS, SAVER_DRAW_MS } from './quality';
 import { canFullscreen, createWakeLock, toggleFullscreen } from './pwa';
@@ -766,7 +767,10 @@ export async function startApp(root: HTMLElement) {
       selectDay(Number(name.slice('day-'.length)));
       ui.focus('daily-play');
     }
-    else if (name === 'looks') {
+    else if (name === 'records') {
+      ui.records(records(save.progress, PUZZLES.length));
+      show('records');
+    } else if (name === 'looks') {
       showLooks();
       show('looks', `glass-${worn(GLASS_LOOKS, settings.glass, save.progress)}`);
     } else if (name.startsWith('glass-') || name.startsWith('outfit-')) {
@@ -822,6 +826,7 @@ export async function startApp(root: HTMLElement) {
     else if (screen === 'confirm') show('settings', 'reset-progress');
     else if (screen === 'puzzles') quit();
     else if (screen === 'looks') show('title', 'looks');
+    else if (screen === 'records') show('title', 'records');
     else if (screen === 'daily') show('title', 'daily');
     else if (screen === 'challenge') quit();
     else if (screen === 'paused') show('playing');
