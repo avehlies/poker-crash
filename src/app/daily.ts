@@ -24,7 +24,20 @@ export const currentDay = (date: Date) => Math.max(1, dayNumber(date));
 
 export const isLate = (day: number, today: number) => day < today;
 
-export const dailyConfig = (): GameConfig => createConfig({ mode: 'sprint', sharedRows: true });
+/**
+ * The first day of the gentler tide: 30 December 2026. Rules go by the day, so
+ * nobody's day changes under them, and an older run still replays as it was played.
+ */
+export const EASED_DAY = 5;
+
+/** The rules of a day's tide. */
+export const dailyConfig = (day: number): GameConfig =>
+  createConfig({
+    mode: 'sprint',
+    sharedRows: true,
+    // The first row takes 7 seconds, not 6, and each level speeds up by less.
+    ...(day >= EASED_DAY ? { rowTicks: 420, speedupPercent: 15 } : {}),
+  });
 
 /**
  * The day's seed, scrambled because Mulberry32 streams of related seeds can

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { clearRun, clearRuns, defaultSettings, loadRun, loadSave, migrate, saveRun, SAVE_KEY, writeSave } from '../src/app/save';
-import { dailyConfig, dailySeed } from '../src/app/daily';
+import { dailyConfig, dailySeed, EASED_DAY } from '../src/app/daily';
+import { bestSwap } from '../src/app/hint';
 import { nextPuzzle, unlockedPuzzles } from '../src/app/puzzles';
 import { createSession } from '../src/app/session';
 import { atRest, canStillPass, instructionFor, newStepGame, passes, swellTargetId } from '../src/app/tutorial';
@@ -70,7 +71,7 @@ describe('daily save', () => {
 
   const newRun = () => {
     const seed = dailySeed(1);
-    const session = createSession({ seed, config: dailyConfig() });
+    const session = createSession({ seed, config: dailyConfig(1) });
     return { seed, session };
   };
   const snapshot = (session: ReturnType<typeof createSession>) => ({
@@ -344,4 +345,18 @@ it('moves through a grid by rows', () => {
   expect(gridFocus(boxes, 4, 'down')).toBe(1);
   expect(gridFocus(boxes, 0, 'up')).toBe(3);
   expect(gridFocus(boxes, 2, 'right')).toBe(3);
+});
+
+describe('the eased Daily Tide', () => {
+  it('leaves the days already played under their own rules', () => {
+    expect([dailyConfig(EASED_DAY - 1).rowTicks, dailyConfig(EASED_DAY - 1).speedupPercent]).toEqual([360, 20]);
+    expect([dailyConfig(EASED_DAY).rowTicks, dailyConfig(EASED_DAY).speedupPercent]).toEqual([420, 15]);
+  });
+
+  it('points at the best swap, and at nothing when there is none', () => {
+    const state = createGame(1, createConfig({ tide: false }), parseLayout(['Ks Qh Kd Kc .. ..']));
+    expect(bestSwap(state)).toEqual([{ col: 0, row: 0 }, { col: 1, row: 0 }]);
+    state.board[1]!.coat = 'kelp';
+    expect(bestSwap(state)).toBeNull();
+  });
 });

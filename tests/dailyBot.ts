@@ -18,7 +18,7 @@ function handMove({ board, config: { columns, rows } }: GameState): { at: Positi
 }
 
 export function playDaily(day: number, noise: number, raise: (tick: number) => boolean = () => false) {
-  const config = dailyConfig();
+  const config = dailyConfig(day);
   const session = createSession({ seed: dailySeed(day), config });
   const random = { rng: noise };
   const { columns, rows } = config;

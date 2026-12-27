@@ -5,7 +5,7 @@ import { scoreSubmission } from '../src/app/scoreMessage';
 import type { Command } from '../src/core';
 import { playDaily } from './dailyBot';
 
-const { timeLimit } = dailyConfig();
+const { timeLimit } = dailyConfig(1);
 /** Raising now and then, and held as time runs out. */
 const raise = (tick: number) => tick % 1500 < 60 || tick >= timeLimit - 100;
 

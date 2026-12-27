@@ -175,7 +175,15 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
   const masked = new Container();
   masked.addChild(warnings, tileLayer, water, crashBack, crashFront, glowLayer, effects.layer, effects.lightLayer);
   masked.mask = boardMask;
-  world.addChild(backdrop, boardMask, masked, cursorSprite, meter, labelLayer);
+  /** Two tiles worth swapping, pointed out when the player is stuck. */
+  let hint: readonly Position[] | null = null;
+  const hintArt = rimTexture();
+  const hintGlows = [new Sprite(hintArt), new Sprite(hintArt)];
+  for (const sprite of hintGlows) {
+    sprite.anchor.set(0.5);
+    sprite.visible = false;
+  }
+  world.addChild(backdrop, boardMask, masked, ...hintGlows, cursorSprite, meter, labelLayer);
   app.stage.addChild(scenery, world);
 
   const veilRoot = host.parentElement;
@@ -705,6 +713,10 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     playEffect,
 
     /** A moment that is not on the board itself, such as passing your best. */
+    setHint(cells: readonly Position[] | null) {
+      hint = cells;
+    },
+
     get announcing() {
       return callout.busy;
     },
@@ -757,6 +769,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     },
 
     reset(state: GameState) {
+      hint = null;
       motion.reset(state);
       clearLabels();
       callout.clear();
@@ -955,6 +968,15 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       }
       glide.shown = cursor !== null;
 
+      hintGlows.forEach((sprite, i) => {
+        const at = hint?.[i];
+        sprite.visible = !!at;
+        if (!at) return;
+        sprite.position.set(centreX(at.col), centreY(at.row));
+        sprite.setSize(cell / SLAB);
+        // A slow breath; steady with reduced motion.
+        sprite.alpha = reduced ? 1 : 0.8 + 0.2 * Math.sin(time / 190);
+      });
       for (const label of labels) {
         if (label.ticks <= 0) continue;
         label.age += elapsed;

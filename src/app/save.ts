@@ -240,9 +240,9 @@ const isTile = (value: unknown) => {
 };
 
 /** Enough of a check that a damaged record cannot crash the game. */
-function isDailyState(value: unknown): value is GameState {
+function isDailyState(value: unknown, day: number): value is GameState {
   const s = record(value);
-  const config = dailyConfig();
+  const config = dailyConfig(day);
   const { columns, rows } = config;
   const list = (v: unknown, length: number, item: (v: unknown) => boolean) =>
     Array.isArray(v) && v.length === length && v.every(item);
@@ -288,7 +288,7 @@ function writeRuns(runs: unknown[], store: Store | null): void {
 
 export function loadRun(day: number, store: Store | null = browserStore()): DailyRun | null {
   const run = storedRuns(store).find((r) => r.day === day);
-  if (!run || run.version !== RUN_VERSION || !isDailyState(run.state)) return null;
+  if (!run || run.version !== RUN_VERSION || !isDailyState(run.state, day)) return null;
   const { state, bestChain, bestHand, stretches, late } = run;
   if (!natural(bestChain, 1) || typeof late !== 'boolean' || !isStretches(stretches, STRETCHES)) return null;
   if (bestHand !== null && !BEST_HANDS.includes(bestHand as BestHand)) return null;

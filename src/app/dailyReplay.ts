@@ -14,7 +14,7 @@ export interface DailyInputs {
  * slowed: a 40 tick lock, the hang and a fall of up to 11 rows.
  */
 export const SETTLE_TICKS = 40 * TICKS_PER_SECOND;
-export const MAX_DAILY_TICKS = dailyConfig().timeLimit + SETTLE_TICKS;
+export const MAX_DAILY_TICKS = dailyConfig(1).timeLimit + SETTLE_TICKS;
 /** A tick holds at most one raise, one move and the Swell presses of one frame. */
 const MAX_PER_TICK = 16;
 /** A move every 4 ticks for three minutes is 2,700 commands. */
@@ -34,7 +34,8 @@ const within = (value: unknown, min: number, max: number): value is number =>
 
 function parseCommand(value: unknown): Command | null {
   if (value === null || typeof value !== 'object') return null;
-  const { columns, rows } = dailyConfig();
+  // The board is the same size every day.
+  const { columns, rows } = dailyConfig(1);
   const { type } = value as Fields;
   if (type === 'slow' || type === 'crash') return fields(value, ['type']) && { type };
   if (type === 'raise') {
@@ -95,7 +96,7 @@ export interface DailyOutcome {
 /** Null unless the game ends exactly on the last tick. */
 export function replayDaily(day: number, { ticks, commands }: DailyInputs): DailyOutcome | null {
   const byTick = new Map(commands.map((entry) => [entry.tick, entry.commands]));
-  const state = createGame(dailySeed(day), dailyConfig());
+  const state = createGame(dailySeed(day), dailyConfig(day));
   let chain = 1;
   let hand: BestHand | null = null;
   for (let tick = 0; tick < ticks; tick++) {

@@ -14,7 +14,7 @@ const memory = (entries: Record<string, string> = {}) => ({
 
 describe('a resumed run', () => {
   const DAY = 3;
-  const start = () => createSession({ seed: dailySeed(DAY), config: dailyConfig() });
+  const start = () => createSession({ seed: dailySeed(DAY), config: dailyConfig(DAY) });
   /** Slides, raises and uses the Swell, until `to` or the end. */
   const play = (session: Session, to = Infinity) => {
     const { state } = session;
