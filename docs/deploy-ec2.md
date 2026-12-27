@@ -5,9 +5,10 @@ Arm server running k3s, with Cloudflare in front. Publishing a GitHub release
 deploys; merging to `main` doesn't.
 
 It follows the structure of
-[bringo-terraform](https://github.com/avehlies/bringo-terraform) but shares
-nothing with it. Poker Crash has its own AWS account, state bucket, budget alert,
-GitHub sign-in for AWS, Cloudflare zone and Cloudflare token.
+[bringo-terraform](https://github.com/avehlies/bringo-terraform) and runs in the
+same AWS account, using the GitHub OIDC provider that bringo-terraform made.
+Everything else is its own: Terraform, state bucket, server, roles, Cloudflare
+zone and Cloudflare token.
 
 ```
 player ──► Cloudflare (DNS, TLS, proxy; free)
@@ -22,8 +23,8 @@ player ──► API Gateway ──► intake Lambda ──► SNS ──► SQS
 
 | Path | What |
 | --- | --- |
-| `terraform/bootstrap/` | One-time setup: the S3 bucket for Terraform state, and a $15/month budget alert. Uses local state |
-| `terraform/aws/` | EC2 and Elastic IP, security group, IAM (server role, GitHub OIDC provider and deploy role), ECR, the release bucket, the origin certificate, Cloudflare DNS and TLS, and the Discord score service |
+| `terraform/bootstrap/` | One-time setup: the S3 bucket for Terraform state. Uses local state |
+| `terraform/aws/` | EC2 and Elastic IP, security group, IAM (server role and deploy role), ECR, the release bucket, the origin certificate, Cloudflare DNS and TLS, and the Discord score service |
 | `services/intake/` | The intake Lambda: replays a finished Daily Tide to work out its score |
 | `deploy/k3s/base/` | Kubernetes manifests (kustomize) |
 | `deploy/k3s/host/poker-crash-deploy.sh` | Runs on the server: syncs the certificate and ECR login, applies a release, waits for the rollout |
@@ -36,6 +37,19 @@ Two things are simpler than in bringo. You apply the Terraform yourself, as no
 workflow plans or applies it. And there is no Valkey, Grafana or uptime alarm,
 because the game is a static site. Discord only gets [Daily Tide scores](#discord-scores).
 
+## Sharing the account with bringo
+
+- The GitHub OIDC provider belongs to bringo-terraform. Poker Crash only looks
+  it up, so destroying Poker Crash leaves it alone. Destroying bringo removes it,
+  and Poker Crash deploys stop working until it exists again.
+- Resource names start with `poker-crash`, and each server has its own security
+  group and Elastic IP in the default VPC. bringo's Discord alerts for its server
+  don't fire for this one.
+- bringo's budget alerts cover the whole account. Raise `monthly_budget_usd` in
+  both `bootstrap/` and `aws/` of bringo-terraform, or they will go off.
+- Spot limits are per account. Two `t4g.small` Spot servers need 4 vCPUs under
+  "All Standard Spot Instance Requests" in **Service Quotas → Amazon EC2**.
+
 ## Monthly cost (us-east-2)
 
 | Item | Cost |
@@ -43,17 +57,13 @@ because the game is a static site. Discord only gets [Daily Tide scores](#discor
 | t4g.small Spot | about $4-5 (on-demand would be $12.26) |
 | Elastic IP | $3.65 |
 | 12 GB gp3 disk | $0.96 |
-| ECR, S3, Parameter Store, Budgets | a few cents |
+| ECR, S3, Parameter Store | a few cents |
 | Discord scores: API Gateway, Lambda, SNS, SQS, DynamoDB | under $1 at normal traffic |
 | Cloudflare | $0 |
 | **Total** | **about $9-10** |
 
-The whole account should cost about this much, as nothing else runs in it. Spot
-prices move, and traffic out of AWS is free up to 100 GB a month. The budget
-alert emails you at 80% and 100% of $15.
-
-AWS's sign-up credits are only for new customers, so don't count on them if you
-already have another AWS account.
+This is on top of what bringo costs. Spot prices move, and traffic out of AWS is
+free up to 100 GB a month across the account.
 
 A Spot server stops when AWS needs the capacity and starts again when there is
 some. The site is down in between, though players who have opened the game before
@@ -66,50 +76,27 @@ You need Node.js 22.12 or newer, Terraform 1.10 or newer, AWS CLI 2.32 or newer 
 [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html),
 and `gh`.
 
-### 1. Create the AWS account
+### 1. Sign in to bringo's AWS account
 
-1. [Create an account](https://signin.aws.amazon.com/signup?request_type=register)
-   with an email address that no other AWS account uses. An alias such as
-   `you+pokercrash@example.com` works if your provider supports it. Don't create
-   it from inside another account's AWS Organizations, which would join the two
-   accounts' billing.
-2. Choose the **Paid** plan. An account on the Free plan is closed after six
-   months, or when its credits run out.
-3. Turn on MFA for the root user, under **Security credentials** in the account
-   menu.
-4. In **IAM → Users**, create a user for yourself with console access and the
-   `AdministratorAccess` policy, and turn on MFA for it too. Use this user from now
-   on, not root.
-5. Sign in on your computer under a profile of its own:
-
-   ```sh
-   aws login --profile poker-crash-login
-   ```
-
-   Terraform reads that sign-in through a second profile:
-
-   ```sh
-   aws configure set region us-east-2 --profile poker-crash
-   aws configure set credential_process "aws configure export-credentials --profile poker-crash-login --format process" --profile poker-crash
-   ```
-
-**In every new terminal,** choose the profile first, so nothing goes to another
-account:
+Use the sign-in you use for bringo, then check which account the terminal has:
 
 ```sh
-export AWS_PROFILE=poker-crash
 aws sts get-caller-identity --query Account --output text
+aws s3 ls | grep bringo-tfstate
 ```
 
-That prints the account ID, which the next steps need. Terraform also checks it,
-and refuses to run against any other account. When the sign-in runs out, after 12
-hours at most, run the `aws login` command again.
+The number at the end of the `bringo-tfstate-` bucket should match the first
+line. That is the `aws_account_id` for the next steps. Terraform refuses to run
+against any other account.
 
-### 2. Bootstrap (state bucket and budget alert)
+If you use more than one AWS profile, `export AWS_PROFILE=...` in every new
+terminal first.
+
+### 2. Bootstrap (state bucket)
 
 ```sh
 cd terraform/bootstrap
-cp terraform.tfvars.example terraform.tfvars  # aws_account_id and budget_email
+cp terraform.tfvars.example terraform.tfvars  # aws_account_id
 terraform init
 terraform apply
 ```
@@ -321,8 +308,8 @@ terraform destroy
 
 This removes everything in `terraform/aws`, including the images and releases.
 Check in the EC2 console that the Spot request is gone too, as an open one can
-start a new server. The state bucket and budget stay. To remove everything, close
-the AWS account.
+start a new server. The state bucket stays. Do not close the account or delete
+the OIDC provider, because bringo uses both.
 
 ## If something goes wrong
 
@@ -330,11 +317,18 @@ the AWS account.
 wrong. See [step 5](#5-github).
 
 **Terraform says "AWS account ID not allowed".** Your terminal is signed in to
-another account. Run `export AWS_PROFILE=poker-crash`.
+another account. Check `AWS_PROFILE` and `aws_account_id`.
 
-**Terraform says "MaxSpotInstanceCountExceeded" or "VcpuLimitExceeded".** New
-accounts can have low limits. Ask for at least 2 vCPUs under **Service Quotas →
+**Terraform says "MaxSpotInstanceCountExceeded" or "VcpuLimitExceeded".** The
+limit is shared with bringo. Ask for at least 4 vCPUs under **Service Quotas →
 Amazon EC2**, for "All Standard Spot Instance Requests", or set `spot = false`.
+
+**Terraform says the OIDC provider was not found.** You are in the wrong
+account, or bringo-terraform has not been applied there.
+
+**`terraform apply` sits at "Creating..." on the server for minutes.** AWS may
+have no Spot capacity, which Terraform retries quietly. Press Ctrl+C once, set
+`spot = false` and apply again.
 
 **Cloudflare shows error 521 or 522.** The server is not answering. It may be
 starting, or a Spot server may be stopped. Check its state in the EC2 console.

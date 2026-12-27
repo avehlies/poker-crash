@@ -1,5 +1,3 @@
 # Copy to terraform.tfvars (gitignored).
-aws_account_id = "123456789012" # Poker Crash's own account
-budget_email   = "you@example.com"
-# region             = "us-east-2"
-# monthly_budget_usd = 15
+aws_account_id = "123456789012" # the account bringo runs in
+# region         = "us-east-2"
