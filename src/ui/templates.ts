@@ -187,6 +187,7 @@ export const PAGE = `
      <dl class="results" id="results"></dl>
      <p id="unlocked" hidden></p>
      <div class="menu" id="over-menu"></div>
+     <div id="over-next"></div>
      <div class="shared"></div>`,
   )}
   ${panel(
