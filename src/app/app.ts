@@ -795,9 +795,13 @@ export async function startApp(root: HTMLElement) {
       } else if (event.type === 'broken' || event.type === 'crashed') buzz(30);
       else if (event.type === 'dangerStarted') {
         ui.setPim('worried');
+        ui.say('Danger: the tide is at the top. Clear the top row.');
         pimTicks = 0;
         buzz(40);
-      } else if (event.type === 'dangerEnded') ui.setPim('idle');
+      } else if (event.type === 'dangerEnded') {
+        ui.setPim('idle');
+        ui.say('The top row is clear.');
+      }
       else if (event.type === 'gameOver') buzz(80);
       else if (event.type === 'levelUp' && mode === 'endless') {
         const next = themeForLevel(event.level);
