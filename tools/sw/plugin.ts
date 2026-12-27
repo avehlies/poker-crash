@@ -22,6 +22,8 @@ export function serviceWorker(): Plugin {
         hash.update(name).update(item.type === 'chunk' ? item.code : item.source);
       }
       for (const name of readdirSync(publicDir)) {
+        // Only link previews fetch this, never the game.
+        if (name === 'share.jpg') continue;
         files.push(name);
         hash.update(name).update(readFileSync(`${publicDir}/${name}`));
       }
