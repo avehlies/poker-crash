@@ -211,6 +211,8 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
   let crashLeft = 0;
   let shakeLeft = 0;
   let flashLeft = 0;
+  /** How long the game has been over. */
+  let overFor = 0;
   let lastTime: number | null = null;
   let foamPhase = 0;
   /** Strength of the hand each locked tile belongs to, and where tiles last were. */
@@ -740,7 +742,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       bumps.clear();
       glide.shown = false;
       glintClock = GLINT_MS;
-      slowFade = crashLeft = shakeLeft = flashLeft = 0;
+      slowFade = crashLeft = shakeLeft = flashLeft = overFor = 0;
       remember(state);
     },
 
@@ -762,6 +764,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       );
       const banner = tally.read(news, state.chain) ?? (mode === 'sprint' ? timeBanner(timeLimit - state.tick) : null);
       if (banner) callout.show(banner, layout);
+      if (!reduced && events.some((e) => e.type === 'gameOver')) shakeLeft = SHAKE_MS * 2;
       remember(state);
     },
 
@@ -780,6 +783,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       crashLeft = Math.max(0, crashLeft - elapsed);
       shakeLeft = Math.max(0, shakeLeft - elapsed);
       flashLeft = Math.max(0, flashLeft - elapsed);
+      overFor = state.finished === 'tide' ? overFor + elapsed : 0;
       // From the game state, so a pause holds the slow tide.
       slowFade += ((state.slow > 0 ? 1 : 0) - slowFade) * Math.min(1, elapsed / 200);
       let used = 0;
@@ -880,10 +884,14 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
         sprite.setSize(cell * sx, cell * sy);
         sprite.alpha = opacity;
         // The stack that is in the top row, and about to lose the game, flushes red.
+        // A lost board goes under, a row at a time from the bottom.
+        const drowned = reduced ? Number(overFor > 0) : clamp01((overFor - position.row * 55) / 220);
         sprite.tint =
-          near === 3 && state.danger !== null && tile.phase !== 'lock'
-            ? mix(0xffffff, 0xff7a66, reduced ? 0.6 : 0.45 + 0.45 * Math.sin(time / 140))
-            : 0xffffff;
+          drowned > 0
+            ? mix(0xffffff, 0x4d7f99, drowned)
+            : near === 3 && state.danger !== null && tile.phase !== 'lock'
+              ? mix(0xffffff, 0xff7a66, reduced ? 0.6 : 0.45 + 0.45 * Math.sin(time / 140))
+              : 0xffffff;
         // Lifted tiles pass over their neighbors.
         sprite.zIndex = tile.phase === 'lock' || tile.phase === 'move' ? 1 : 0;
         sprite.visible = true;

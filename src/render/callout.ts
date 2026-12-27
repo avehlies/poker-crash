@@ -7,6 +7,8 @@ import type { GameEvent } from '../core';
 import type { Layout } from './layout';
 
 const HOLD_MS = 1500;
+/** The last word stays up behind the results. */
+const END_MS = 60_000;
 const FADE_MS = 280;
 const POP_MS = 240;
 const EDGE_MS = 520;
@@ -45,6 +47,12 @@ export function createTally() {
       points = 0;
     },
     read(events: readonly GameEvent[], chain: number): Banner | null {
+      // How the game ended is the only news once it has.
+      for (const event of events) {
+        if (event.type === 'gameOver') return { title: 'Swamped!', detail: '', heat: 3, hold: END_MS };
+        if (event.type === 'finished' && event.reason === 'time') return { title: 'Time!', detail: '', heat: 1, hold: END_MS };
+        if (event.type === 'finished' && event.reason === 'solved') return { title: 'Solved!', detail: '', heat: 0, hold: END_MS };
+      }
       let banner: Banner | null = null;
       for (const event of events) {
         if (event.type === 'matched') {
