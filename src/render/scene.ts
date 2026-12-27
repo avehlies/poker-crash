@@ -1,5 +1,6 @@
-import { Application, Container, Graphics, NineSliceSprite, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
+import { Application, Container, Graphics, NineSliceSprite, Sprite, Text, Texture } from 'pixi.js';
 import type { GameEvent, GameState, HandType, MatchedHand, Position } from '../core';
+import { createAmbient } from './ambient';
 import { PAD, paintTheme, themeName, type Layer, type ThemeName } from './backgrounds';
 import {
   INSET,
@@ -177,7 +178,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
   let hostY = 0;
   let theme: ThemeName = 'low-tide';
   let layers: { layer: Layer; sprite: Sprite }[] = [];
-  let rain: TilingSprite | null = null;
+  const ambient = createAmbient();
 
   const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reducedChoice: boolean | null = null;
@@ -264,8 +265,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
 
   function buildScenery() {
     for (const { sprite } of layers) sprite.destroy({ texture: true, textureSource: true });
-    rain?.destroy({ texture: true, textureSource: true });
-    rain = null;
+    scenery.removeChildren();
     const scale = Math.min(resolution, 1.5);
     layers = paintTheme(theme, screenWidth, screenHeight, scale).map((layer) => {
       const sprite = new Sprite(Texture.from(layer.canvas));
@@ -274,25 +274,10 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       scenery.addChild(sprite);
       return { layer, sprite };
     });
-    if (theme === 'storm-drain') {
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = 128;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.strokeStyle = 'rgba(214,232,240,0.32)';
-        ctx.lineWidth = 1.5;
-        for (let i = 0; i < 9; i++) {
-          const x = (i * 47) % 116;
-          const y = (i * 71) % 104;
-          ctx.beginPath();
-          ctx.moveTo(x + 8, y);
-          ctx.lineTo(x, y + 22);
-          ctx.stroke();
-        }
-      }
-      rain = new TilingSprite({ texture: Texture.from(canvas), width: screenWidth, height: screenHeight });
-      scenery.addChild(rain);
-    }
+    ambient.build(theme, screenWidth, screenHeight);
+    // Behind everything but the sky, and over everything.
+    scenery.addChildAt(ambient.back, 1);
+    scenery.addChild(ambient.layer);
   }
 
   function drawStatic() {
@@ -912,10 +897,9 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       const seconds = reduced ? 0 : time / 1000;
       for (const { layer, sprite } of layers) {
         sprite.x = -PAD + Math.sin((seconds / layer.period) * Math.PI * 2) * layer.drift;
+        sprite.y = layer.y + Math.sin((seconds / 5.5) * Math.PI * 2) * layer.bob;
       }
-      if (rain) {
-        rain.tilePosition.set(-seconds * 90, seconds * 250);
-      }
+      ambient.update(seconds);
       app.render();
     },
   };
