@@ -48,6 +48,8 @@ export interface Results {
   line: string;
   stats: [string, string | number][];
   items: MenuItem[];
+  /** Today's other daily, if it is still to be played. */
+  next?: MenuItem;
   announce: string;
 }
 
@@ -615,10 +617,12 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       buttons(find('#pause-menu'), list);
     },
 
-    results({ title, mood, line, stats, items: list, announce: text }: Results) {
+    results({ title, mood, line, stats, items: list, next, announce: text }: Results) {
       setText('#over-title', title);
       find('#results').replaceChildren(...statBoxes(stats));
       buttons(find('#over-menu'), list);
+      buttons(find('#over-next'), next ? [next] : []);
+      find('#over-next').firstElementChild?.classList.add('lead');
       setPim(mood, line);
       announce.textContent = text;
     },

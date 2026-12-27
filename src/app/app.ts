@@ -560,6 +560,15 @@ export async function startApp(root: HTMLElement) {
     };
   }
 
+  /** Today's Daily Puzzle or Daily Tide, whichever the game just ended was not, if it is unplayed. */
+  function nextDaily(from: 'tide' | 'puzzle'): MenuItem | undefined {
+    const day = todayDay();
+    if (from === 'tide') {
+      return save.progress.puzzleDays[day]?.solved ? undefined : { action: 'next-puzzle', label: 'Next: today’s Daily Puzzle' };
+    }
+    return save.progress.daily[day] ? undefined : { action: 'next-tide', label: 'Next: today’s Daily Tide' };
+  }
+
   function finishDaily(timeUp: boolean) {
     recordFeats();
     const { day, late } = daily;
@@ -589,6 +598,7 @@ export async function startApp(root: HTMLElement) {
         counted ? ['Streak', current] : ['Your daily score', formatScore(standing)],
       ],
       items,
+      next: nextDaily('tide'),
       announce: `${timeUp ? 'Time is up.' : 'Game over.'} Score ${formatScore(score)}. ${
         counted ? `Daily Tide ${day} recorded.` : `Practice; your daily score is ${formatScore(standing)}.`
       }`,
@@ -651,6 +661,7 @@ export async function startApp(root: HTMLElement) {
       items: solved
         ? [...(resultText ? shareItems('Share') : []), again, list]
         : [again, { action: 'undo', label: 'Undo last move' }, list],
+      next: solved ? nextDaily('puzzle') : undefined,
       announce: solved ? `Daily Puzzle ${day} solved.` : 'Out of moves.',
     });
   }
@@ -741,7 +752,8 @@ export async function startApp(root: HTMLElement) {
     if (name === 'endless' || name === 'sprint') startRun(name);
     // A newcomer carries on from the step they left.
     else if (name === 'learn') startStep(isNewcomer(save.progress) ? lessonStep() : 0);
-    else if (name === 'daily') openDaily();
+    else if (name === 'daily' || name === 'next-tide') openDaily();
+    else if (name === 'next-puzzle') startPuzzle(`${DAILY_PREFIX}${todayDay()}`);
     else if (name === 'daily-play') startDaily(page.selected);
     else if (name === 'daily-calendar') quit('daily');
     else if (name === 'daily-share') void offer(dailyText(page.selected));

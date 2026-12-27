@@ -132,3 +132,16 @@ test('a missed day is late, practice does not count, and it all survives a reloa
   await expect(page.getByRole('button', { name: 'Play this tide' })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('a finished Daily Tide offers today’s Daily Puzzle', async ({ page }) => {
+  const errors = watchErrors(page);
+  await open(page);
+  await page.getByRole('button', { name: /^Daily Tide #/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await finishTimed(page);
+  await page.getByRole('button', { name: 'Next: today’s Daily Puzzle' }).click();
+  expect(await screen(page)).toBe('playing');
+  expect(await page.evaluate(() => window.__pokerCrash.getMode())).toBe('puzzle');
+  await expect(page.locator('#coach-title')).toContainText('Daily Puzzle');
+  expect(errors).toEqual([]);
+});
