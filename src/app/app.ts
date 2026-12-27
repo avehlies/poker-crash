@@ -658,7 +658,7 @@ export async function startApp(root: HTMLElement) {
       const id = name.slice(name.indexOf('-') + 1);
       if (name.startsWith('glass-')) settings.glass = GLASS_LOOKS.find((l) => l.id === id)!.id;
       else settings.outfit = OUTFIT_LOOKS.find((l) => l.id === id)!.id;
-      applySettings();
+      changeSettings();
       showLooks();
       ui.focus(name);
     } else if (name === 'puzzles') {
