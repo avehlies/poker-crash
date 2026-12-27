@@ -17,6 +17,7 @@ import { vibrate } from './feedback';
 import { challengeView, outcome } from './challengeView';
 import { earnedLooks, GLASS_LOOKS, OUTFIT_LOOKS, worn } from './looks';
 import { createAccumulator } from './loop';
+import { DAILY_PREFIX, dailyPuzzle, puzzleDayLine, puzzleShareText, type PuzzleDay } from './dailyPuzzle';
 import { BEST_HANDS } from './bestHand';
 import { newSeed } from './platform';
 import { nextPuzzle, unlockedPuzzles } from './puzzles';
@@ -75,6 +76,8 @@ export async function startApp(root: HTMLElement) {
   let mode: PlayMode = 'endless';
   let session: Session;
   let puzzle: Puzzle | null = null;
+  /** Set while the puzzle is the day's: its number and fewest moves. */
+  let puzzleDay: { day: number; par: number } | null = null;
   /** The Daily Tide being played. `late` is fixed when its counted run starts. */
   const daily = { day: 1, practice: false, late: false };
   /** The Daily Tide screen: its day and month, and the day it took for today. */
@@ -176,7 +179,18 @@ export async function startApp(root: HTMLElement) {
     );
   }
 
+  /** The day's record, made on first use. */
+  const puzzleRecord = (day: number): PuzzleDay =>
+    (save.progress.puzzleDays[day] ??= { moves: 0, solved: false, hint: false });
+
+  function refreshPuzzleDay() {
+    const day = todayDay();
+    const record = save.progress.puzzleDays[day];
+    ui.dailyPuzzle(day, puzzleDayLine(record, dailyPuzzle(day).par), !record?.solved);
+  }
+
   function refreshMenus() {
+    refreshPuzzleDay();
     const { bestEndless, bestSprint, solved } = save.progress;
     ui.bestLine(bestEndless, bestSprint, solved.length, PUZZLES.length);
     const open = unlockedPuzzles(PUZZLES, solved);
@@ -235,6 +249,7 @@ export async function startApp(root: HTMLElement) {
 
   /** The page was hidden, perhaps over midnight. */
   function refreshDay() {
+    if (screen === 'title' || screen === 'puzzles') refreshPuzzleDay();
     if (screen === 'title') refreshDailyButton();
     else if (screen === 'daily' && todayDay() !== page.today) {
       const wasToday = page.selected === page.today;
@@ -308,13 +323,21 @@ export async function startApp(root: HTMLElement) {
   }
 
   function startPuzzle(id: string) {
-    puzzle = PUZZLES.find((p) => p.id === id) ?? PUZZLES[0]!;
+    if (id.startsWith(DAILY_PREFIX)) {
+      const day = Number(id.slice(DAILY_PREFIX.length));
+      const made = dailyPuzzle(day);
+      puzzle = made.puzzle;
+      puzzleDay = { day, par: made.par };
+    } else {
+      puzzle = PUZZLES.find((p) => p.id === id) ?? PUZZLES[0]!;
+      puzzleDay = null;
+    }
     const config = createConfig({ mode: 'puzzle', moveLimit: puzzle.moveLimit });
     begin(
       'puzzle',
       createSession({ seed: 1, config, layout: parseLayout(puzzle.layout), cursor: { col: 2, row: 0 } }),
     );
-    setTheme(PUZZLE_THEMES[puzzle.group]);
+    setTheme(puzzleDay ? dailyTheme(puzzleDay.day) : PUZZLE_THEMES[puzzle.group]);
     ui.setPim('idle', 'Still water. Take your time.');
     play();
   }
@@ -346,7 +369,7 @@ export async function startApp(root: HTMLElement) {
     audio.setIntensity(0);
     refreshMenus();
     ui.setPim('idle', 'Hello! Mind the tide.');
-    if (to === 'puzzles') show('puzzles', puzzle?.id);
+    if (to === 'puzzles') show('puzzles', puzzleDay ? 'today-puzzle' : puzzle?.id);
     else if (to === 'daily') openDaily();
     else show('title', last === 'tutorial' ? 'learn' : last === 'puzzle' ? 'puzzles' : last);
   }
@@ -518,6 +541,7 @@ export async function startApp(root: HTMLElement) {
 
   function finishPuzzle(solved: boolean) {
     const current = puzzle!;
+    if (puzzleDay) return finishDailyPuzzle(solved, puzzleDay);
     if (solved && !save.progress.solved.includes(current.id)) save.progress.solved.push(current.id);
     const next = solved ? nextPuzzle(PUZZLES, save.progress.solved, current.id) : null;
     const items: MenuItem[] = solved
@@ -544,6 +568,34 @@ export async function startApp(root: HTMLElement) {
     });
   }
 
+  function finishDailyPuzzle(solved: boolean, { day, par }: { day: number; par: number }) {
+    const record = puzzleRecord(day);
+    const counted = solved && !record.solved;
+    if (counted) record.solved = true;
+    resultText = record.solved ? puzzleShareText(day, record, par) : '';
+    const list = { action: 'list', label: 'Puzzle list' };
+    const again = { action: 'restart', label: solved ? 'Play again' : 'Retry' };
+    end({
+      title: solved ? 'Solved!' : 'Out of moves',
+      mood: solved ? (record.moves <= par ? 'amazed' : 'pleased') : 'worried',
+      line: !solved
+        ? 'Set them out again. Your moves are still counting.'
+        : !counted
+          ? 'Practice: your first solve stands.'
+          : record.moves <= par
+            ? 'Right on par. Not a drop wasted.'
+            : 'Every last piece, washed away.',
+      stats: [
+        ['Moves taken', record.moves],
+        ['Par', par],
+      ],
+      items: solved
+        ? [...(resultText ? shareItems('Share') : []), again, list]
+        : [again, { action: 'undo', label: 'Undo last move' }, list],
+      announce: solved ? `Daily Puzzle ${day} solved.` : 'Out of moves.',
+    });
+  }
+
   // Actions ----------------------------------------------------------------------
 
   function useSwell(power: SwellAction, at?: { col: number; row: number }) {
@@ -566,6 +618,10 @@ export async function startApp(root: HTMLElement) {
       else if (name === 'reset') startPuzzle(puzzle!.id);
       else if (name === 'hint') {
         ui.setPim('idle', puzzle!.hint);
+        if (puzzleDay && !puzzleRecord(puzzleDay.day).solved) {
+          puzzleRecord(puzzleDay.day).hint = true;
+          writeSave(save);
+        }
         if (screen !== 'playing') play();
       }
     } else if (mode === 'tutorial') {
@@ -652,7 +708,8 @@ export async function startApp(root: HTMLElement) {
       refreshMenus();
       const unsolved = PUZZLES.find((p) => !save.progress.solved.includes(p.id));
       show('puzzles', unsolved?.id);
-    } else if (name.startsWith('puzzle-')) startPuzzle(name);
+    } else if (name === 'today-puzzle') startPuzzle(`${DAILY_PREFIX}${todayDay()}`);
+    else if (name.startsWith('puzzle-')) startPuzzle(name);
     else if (name === 'next') startPuzzle(nextPuzzle(PUZZLES, save.progress.solved, puzzle!.id) ?? puzzle!.id);
     else if (name === 'list') quit('puzzles');
     else if (name === 'restart') restart();
@@ -741,7 +798,10 @@ export async function startApp(root: HTMLElement) {
     if (mode === 'puzzle') {
       const left = puzzle!.moveLimit - state.moves;
       const number = PUZZLES.indexOf(puzzle!) + 1;
-      ui.coach(`Puzzle ${number} · ${puzzle!.name}`, `Clear every tile · ${left} ${left === 1 ? 'move' : 'moves'} left`);
+      ui.coach(
+        puzzleDay ? puzzle!.name : `Puzzle ${number} · ${puzzle!.name}`,
+        `Clear every tile · ${left} ${left === 1 ? 'move' : 'moves'} left${puzzleDay ? ` · par ${puzzleDay.par}` : ''}`,
+      );
       ui.setCanUndo(session.canUndo);
     } else if (mode === 'tutorial') {
       const step = TUTORIAL[tutorial.index]!;
@@ -819,8 +879,17 @@ export async function startApp(root: HTMLElement) {
   }
 
   function tick(): void {
+    const moves = session.state.moves;
     const events = session.tick(raiseHeld());
     const { state } = session;
+    // Counted as they are made, so that resets and reloads cannot take them back.
+    if (mode === 'puzzle' && puzzleDay && state.moves > moves) {
+      const record = puzzleRecord(puzzleDay.day);
+      if (!record.solved) {
+        record.moves += state.moves - moves;
+        writeSave(save);
+      }
+    }
     scene.sync(state, events);
     audio.handleEvents(events);
     react(events);

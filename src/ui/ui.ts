@@ -524,6 +524,13 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       else find('.menu [data-action="puzzles"]').after(learn);
     },
 
+    /** Today's puzzle, at the head of the puzzles; `fresh` also says so on the title. */
+    dailyPuzzle(day: number, line: string, fresh: boolean) {
+      setText('#puzzle-day-name', `Daily Puzzle #${day}`);
+      setText('#puzzle-day-line', line);
+      find('#puzzles-line').hidden = !fresh;
+    },
+
     /** Today's button on the title menu. */
     dailyButton(day: number, line: string) {
       setText('#daily-name', `Daily Tide #${day}`);

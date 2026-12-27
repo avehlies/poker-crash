@@ -98,7 +98,7 @@ export const PAGE = `
      <div class="menu">
        ${button('daily', '<span id="daily-name">Daily Tide</span><small id="daily-line"></small>', ' class="lead"')}
        ${button('endless', 'Endless')}${button('sprint', 'Sprint (3 min)')}
-       ${button('puzzles', 'Puzzles')}${button('learn', '<span id="learn-name">Learn</span><small id="learn-line" hidden>Eight short steps, no timer</small>', ' id="learn"')}
+       ${button('puzzles', 'Puzzles<small id="puzzles-line" aria-hidden="true">New daily puzzle</small>')}${button('learn', '<span id="learn-name">Learn</span><small id="learn-line" hidden>Eight short steps, no timer</small>', ' id="learn"')}
        ${button('howto', 'How to play')}${button('settings', 'Settings')}
        ${button('looks', 'Looks')}
      </div>
@@ -142,7 +142,7 @@ export const PAGE = `
      <h3>Pim</h3><div id="outfit-looks" class="looks outfits"></div>
      ${button('back', 'Back')}`,
   )}
-  ${panel('puzzles', 'Puzzles', `<h2>Puzzles</h2><div id="puzzle-grid"></div>${button('back', 'Back')}`)}
+  ${panel('puzzles', 'Puzzles', `<h2>Puzzles</h2><div class="menu">${button('today-puzzle', '<span id="puzzle-day-name">Daily Puzzle</span><small id="puzzle-day-line"></small>', ' id="today-puzzle" class="lead"')}</div><div id="puzzle-grid"></div>${button('back', 'Back')}`)}
   ${panel(
     'daily',
     'Daily Tide',
