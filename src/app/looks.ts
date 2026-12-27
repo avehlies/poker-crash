@@ -10,6 +10,8 @@ interface Look<Id extends string> {
   name: string;
   /** How it is earned, as the player reads it. */
   rule: string;
+  /** How far along a counted rule is. */
+  soFar?: (progress: Progress) => string;
   earned: (progress: Progress) => boolean;
 }
 
@@ -28,9 +30,9 @@ const longestStreak = (p: Progress) => streaks(p.daily, 0).longest;
 export const GLASS_LOOKS: readonly Look<GlassId>[] = [
   { id: 'shore', name: 'Shore glass', rule: 'Yours from the start', earned: () => true },
   { id: 'sunset', name: 'Sunset', rule: 'Finish a Daily Tide', earned: (p) => Object.keys(p.daily).length > 0 },
-  { id: 'coralReef', name: 'Coral reef', rule: `Solve ${PUZZLE_GOAL} puzzles`, earned: (p) => p.solved.length >= PUZZLE_GOAL },
-  { id: 'deepWater', name: 'Deep water', rule: 'Score 3,000 in Sprint', earned: (p) => p.bestSprint >= SPRINT_GOAL },
-  { id: 'moonstone', name: 'Moonstone', rule: 'Score 10,000 in Endless', earned: (p) => p.bestEndless >= ENDLESS_GOAL },
+  { id: 'coralReef', name: 'Coral reef', rule: `Solve ${PUZZLE_GOAL} puzzles`, earned: (p) => p.solved.length >= PUZZLE_GOAL, soFar: (p) => `${p.solved.length} so far` },
+  { id: 'deepWater', name: 'Deep water', rule: 'Score 3,000 in Sprint', earned: (p) => p.bestSprint >= SPRINT_GOAL, soFar: (p) => `best ${p.bestSprint.toLocaleString('en-US')}` },
+  { id: 'moonstone', name: 'Moonstone', rule: 'Score 10,000 in Endless', earned: (p) => p.bestEndless >= ENDLESS_GOAL, soFar: (p) => `best ${p.bestEndless.toLocaleString('en-US')}` },
 ];
 
 export const OUTFIT_LOOKS: readonly Look<OutfitId>[] = [
@@ -38,12 +40,16 @@ export const OUTFIT_LOOKS: readonly Look<OutfitId>[] = [
   { id: 'harbor', name: 'Harbor scarf', rule: 'Finish Learn', earned: (p) => p.tutorialDone },
   { id: 'diver', name: 'Diver', rule: 'Make a 3-chain', earned: (p) => chainOf(p) >= 3 },
   { id: 'frost', name: 'Snow cap', rule: 'Make a full house', earned: (p) => handAtLeast(p, 'fullHouse') },
-  { id: 'captain', name: 'Captain', rule: '3-day Daily Tide streak', earned: (p) => longestStreak(p) >= 3 },
+  { id: 'captain', name: 'Captain', rule: '3-day Daily Tide streak', earned: (p) => longestStreak(p) >= 3, soFar: (p) => `best ${longestStreak(p)}` },
 ];
 
 /** The names of everything earned, to tell what a game has just added. */
 export const earnedLooks = (progress: Progress): string[] =>
   [...GLASS_LOOKS, ...OUTFIT_LOOKS].filter((look) => look.earned(progress)).map((look) => look.name);
+
+/** What a locked card says: the rule, and how close a counted one is. */
+export const ruleText = <Id extends string>({ rule, soFar }: Look<Id>, progress: Progress) =>
+  soFar ? `${rule} (${soFar(progress)})` : rule;
 
 /** The chosen look if it has been earned, else the first. */
 export const worn = <Id extends string>(looks: readonly Look<Id>[], chosen: Id, progress: Progress): Id =>

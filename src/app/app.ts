@@ -15,10 +15,10 @@ import { dailyView, handLabel, monthOf, resultLine, titleLine } from './dailyVie
 import { canPost, postScore, scoresUrl } from './scorePost';
 import { vibrate } from './feedback';
 import { challengeView, outcome } from './challengeView';
-import { earnedLooks, GLASS_LOOKS, OUTFIT_LOOKS, worn } from './looks';
+import { earnedLooks, GLASS_LOOKS, OUTFIT_LOOKS, ruleText, worn } from './looks';
 import { createAccumulator } from './loop';
 import { ghostScore, recordPace } from './ghost';
-import { DAILY_PREFIX, dailyPuzzle, puzzleDayLine, puzzleShareText, type PuzzleDay } from './dailyPuzzle';
+import { DAILY_PREFIX, dailyPuzzle, puzzleDayLine, puzzleShareText, puzzleStreak, type PuzzleDay } from './dailyPuzzle';
 import { BEST_HANDS } from './bestHand';
 import { newSeed } from './platform';
 import { nextPuzzle, unlockedPuzzles } from './puzzles';
@@ -61,7 +61,8 @@ const today = () => new Date();
 const todayDay = () => currentDay(today());
 /** Nothing learnt or played yet. */
 const isNewcomer = (p: Progress) =>
-  !p.tutorialDone && !p.bestEndless && !p.bestSprint && p.solved.length === 0 && Object.keys(p.daily).length === 0;
+  !p.tutorialDone && !p.bestEndless && !p.bestSprint && p.solved.length === 0 &&
+  Object.keys(p.daily).length === 0 && Object.keys(p.puzzleDays).length === 0;
 /** Where scores are posted, if this build posts them at all. */
 const SCORES_URL = scoresUrl(import.meta.env.VITE_SCORES_URL);
 
@@ -193,7 +194,10 @@ export async function startApp(root: HTMLElement) {
   function showLooks() {
     const { settings, progress } = save;
     const cards = <Id extends string>(looks: typeof GLASS_LOOKS | typeof OUTFIT_LOOKS, chosen: Id) =>
-      looks.map(({ id, name, rule, earned }) => ({ id, name, rule, open: earned(progress), chosen: id === chosen }));
+      looks.map((look) => {
+        const { id, name, earned } = look;
+        return { id, name, rule: ruleText(look, progress), open: earned(progress), chosen: id === chosen };
+      });
     ui.looks(
       cards(GLASS_LOOKS, worn(GLASS_LOOKS, settings.glass, progress)),
       cards(OUTFIT_LOOKS, worn(OUTFIT_LOOKS, settings.outfit, progress)),
@@ -622,7 +626,8 @@ export async function startApp(root: HTMLElement) {
     const record = puzzleRecord(day);
     const counted = solved && !record.solved;
     if (counted) record.solved = true;
-    resultText = record.solved ? puzzleShareText(day, record, par) : '';
+    const streak = day === todayDay() ? puzzleStreak(save.progress.puzzleDays, day) : 0;
+    resultText = record.solved ? puzzleShareText(day, record, par, streak) : '';
     const list = { action: 'list', label: 'Puzzle list' };
     const again = { action: 'restart', label: solved ? 'Play again' : 'Retry' };
     end({
@@ -638,6 +643,7 @@ export async function startApp(root: HTMLElement) {
       stats: [
         ['Moves taken', record.moves],
         ['Par', par],
+        ...(solved && streak >= 2 ? [['Streak', streak] as [string, number]] : []),
       ],
       items: solved
         ? [...(resultText ? shareItems('Share') : []), again, list]
@@ -963,9 +969,11 @@ export async function startApp(root: HTMLElement) {
     }
     audio.handleEvents(events);
     react(events);
-    if (challenge && !passed && state.score > challenge.score) {
+    // The score to pass: a friend's, or your own best when racing its ghost.
+    const mark = challenge ? challenge.score : ghost && (mode === 'sprint' || mode === 'endless') ? ghost.final : null;
+    if (mark !== null && !passed && state.score > mark) {
       passed = true;
-      ui.banner('You’ve passed your friend!');
+      ui.banner(challenge ? 'You’ve passed your friend!' : 'A new best!');
       ui.setPim('amazed');
       bannerTicks = pimTicks = BANNER_TICKS;
     }
