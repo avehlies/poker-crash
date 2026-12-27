@@ -22,7 +22,7 @@ import { newSeed } from './platform';
 import { nextPuzzle, unlockedPuzzles } from './puzzles';
 import { createQuality, GRAPHICS, SAVER_DRAW_MS } from './quality';
 import { canFullscreen, createWakeLock, toggleFullscreen } from './pwa';
-import { clearRun, clearRuns, defaultProgress, loadRun, loadSave, saveRun, writeSave, type Progress } from './save';
+import { clearRun, clearRuns, defaultProgress, loadRun, loadSave, SAVE_KEY, saveRun, writeSave, type Progress } from './save';
 import { scoreSubmission } from './scoreMessage';
 import { createSession, type Session } from './session';
 import { formatScore, readChallenge, shareText, withoutChallenge, type Challenge, type Shared } from './share';
@@ -112,7 +112,7 @@ export async function startApp(root: HTMLElement) {
 
   const ui = createUi(root, onUiAction, (name, value) => {
     save.settings[name] = value;
-    applySettings();
+    changeSettings();
     if (name === 'effects') audio.play('menuMove');
   });
   const scene = await createScene(ui.board, 6, 12);
@@ -166,6 +166,10 @@ export async function startApp(root: HTMLElement) {
     quality.choose(s.graphics);
     scene.setQuality(quality.tier);
     ui.settings(s, canFullscreen());
+  }
+
+  function changeSettings() {
+    applySettings();
     writeSave(save);
   }
 
@@ -692,7 +696,7 @@ export async function startApp(root: HTMLElement) {
         const next = { system: 'on', on: 'off', off: 'system' } as const;
         settings.reducedMotion = next[settings.reducedMotion];
       }
-      applySettings();
+      changeSettings();
     }
   }
 
@@ -962,6 +966,17 @@ export async function startApp(root: HTMLElement) {
   window.addEventListener('blur', () => {
     releaseHolds();
     pause();
+  });
+
+  // Another tab, or the installed app beside the browser, saved something. Take it up,
+  // or the next save here would undo it and offer a finished Daily Tide again.
+  window.addEventListener('storage', (event) => {
+    if (event.key !== SAVE_KEY) return;
+    Object.assign(save, loadSave().save);
+    applySettings();
+    refreshMenus();
+    if (screen === 'title') refreshDailyButton();
+    else if (screen === 'daily') renderDaily();
   });
 
   // Loop ---------------------------------------------------------------------
