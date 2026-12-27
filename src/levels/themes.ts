@@ -1,6 +1,7 @@
 /** Endless level themes, in the order they appear. */
 
-export type ThemeId = 'lowTide' | 'kelpMarket' | 'stormDrain' | 'iceShelf';
+/** `nightHarbor` is a setting for puzzles only: no Endless level or Daily Tide uses it. */
+export type ThemeId = 'lowTide' | 'kelpMarket' | 'stormDrain' | 'iceShelf' | 'nightHarbor';
 export type Twist = 'none' | 'kelp' | 'surge' | 'ice';
 
 export interface Theme {

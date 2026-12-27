@@ -38,6 +38,7 @@ const PUZZLE_THEMES: Record<PuzzleGroup, ThemeId> = {
   Reef: 'kelpMarket',
   Deep: 'stormDrain',
   Trench: 'iceShelf',
+  Harbor: 'nightHarbor',
 };
 /** Ticks a tutorial result stays on screen. */
 const TUTORIAL_PAUSE = 100;

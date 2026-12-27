@@ -4,7 +4,7 @@
  * zero (reduced motion) gives a still picture, and nothing is allocated per frame.
  */
 import { Container, Sprite, Texture, TilingSprite } from 'pixi.js';
-import { lanternSpots, paintVeil, rng, sceneSpots, type ThemeName } from './backgrounds';
+import { harborWindows, lanternSpots, paintVeil, rng, sceneSpots, type ThemeName } from './backgrounds';
 
 type Ctx = CanvasRenderingContext2D;
 type Move = (seconds: number) => void;
@@ -355,7 +355,45 @@ export function createAmbient() {
     }
   }
 
+  function nightHarbor(w: number, h: number) {
+    const { lighthouse: spot, horizon } = sceneSpots(w, h);
+    const rand = rng(105);
+    // The lamp's beam, sweeping the sky.
+    const lamp = { x: spot.x, y: h * 0.56 - spot.r * 1.2 };
+    const beam = sprite(back, 'shaft', 0xffe9b0, true);
+    beam.anchor.set(0.5, 0);
+    beam.position.set(lamp.x, lamp.y);
+    beam.setSize(Math.max(90, w * 0.14), Math.max(w, h) * 0.7);
+    moves.push((t) => {
+      // Pointing left, rising and falling a little as it turns.
+      beam.rotation = Math.PI * 0.5 + 0.2 + wave(t, 17, 0) * 0.28;
+      beam.alpha = 0.5 + wave(t, 8.5, 0.25) * 0.3;
+    });
+    for (let i = 0; i < 14; i++) {
+      twinkle(back, rand() * w, rand() * h * 0.34, 4 + rand() * rand() * 10, 0xe4deff, 2.5 + rand() * 4, rand(), 0.2);
+    }
+    harborWindows(w, h)
+      .filter((_, i) => i % 3 === 0)
+      .forEach((window, i) => twinkle(layer, window.x, window.y, window.r * 7, 0xffc878, 5 + i, i * 0.29, 0.1));
+    for (let i = 0; i < 18; i++) {
+      twinkle(layer, rand() * w, horizon + h * 0.08 + rand() * h * 0.3, 4 + rand() * 7, 0xffc98a, 2 + rand() * 3, rand(), 0);
+    }
+    // Fireflies over the quay.
+    for (let i = 0; i < 12; i++) {
+      const fly = sprite(layer, 'soft', 0xd8ff9a, true);
+      const x = i < 6 ? rand() * w * 0.28 : w * (0.72 + rand() * 0.28);
+      const y = h * (0.78 + rand() * 0.16);
+      const phase = rand();
+      moves.push((t) => {
+        fly.position.set(x + wave(t, 9, phase) * 22 + wave(t, 3.7, phase * 2) * 6, y + wave(t, 6.3, phase) * 14);
+        fly.setSize(9 + wave(t, 2.1, phase) * 3);
+        fly.alpha = 0.5 + wave(t, 2.9, phase) * 0.4;
+      });
+    }
+  }
+
   const THEME_BUILDERS: Record<ThemeName, (w: number, h: number) => void> = {
+    'night-harbor': nightHarbor,
     'low-tide': lowTide,
     'kelp-market': kelpMarket,
     'storm-drain': stormDrain,

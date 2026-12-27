@@ -15,8 +15,10 @@ interface Look<Id extends string> {
   earned: (progress: Progress) => boolean;
 }
 
-const SPRINT_GOAL = 3000;
-const ENDLESS_GOAL = 10000;
+// Set from tools/balance/unlocks.ts: about what a newcomer's better Sprint and a
+// casual player's middling Endless reach there.
+const SPRINT_GOAL = 8000;
+const ENDLESS_GOAL = 15000;
 const PUZZLE_GOAL = 10;
 
 const chainOf = (p: Progress) => Math.max(p.bestChain, 1, ...Object.values(p.daily).map((r) => r.chain));
@@ -31,15 +33,15 @@ export const GLASS_LOOKS: readonly Look<GlassId>[] = [
   { id: 'shore', name: 'Shore glass', rule: 'Yours from the start', earned: () => true },
   { id: 'sunset', name: 'Sunset', rule: 'Finish a Daily Tide', earned: (p) => Object.keys(p.daily).length > 0 },
   { id: 'coralReef', name: 'Coral reef', rule: `Solve ${PUZZLE_GOAL} puzzles`, earned: (p) => p.solved.length >= PUZZLE_GOAL, soFar: (p) => `${p.solved.length} so far` },
-  { id: 'deepWater', name: 'Deep water', rule: 'Score 3,000 in Sprint', earned: (p) => p.bestSprint >= SPRINT_GOAL, soFar: (p) => `best ${p.bestSprint.toLocaleString('en-US')}` },
-  { id: 'moonstone', name: 'Moonstone', rule: 'Score 10,000 in Endless', earned: (p) => p.bestEndless >= ENDLESS_GOAL, soFar: (p) => `best ${p.bestEndless.toLocaleString('en-US')}` },
+  { id: 'deepWater', name: 'Deep water', rule: 'Score 8,000 in Sprint', earned: (p) => p.bestSprint >= SPRINT_GOAL, soFar: (p) => `best ${p.bestSprint.toLocaleString('en-US')}` },
+  { id: 'moonstone', name: 'Moonstone', rule: 'Score 15,000 in Endless', earned: (p) => p.bestEndless >= ENDLESS_GOAL, soFar: (p) => `best ${p.bestEndless.toLocaleString('en-US')}` },
 ];
 
 export const OUTFIT_LOOKS: readonly Look<OutfitId>[] = [
   { id: 'oilskin', name: 'Oilskin', rule: 'Yours from the start', earned: () => true },
   { id: 'harbor', name: 'Harbor scarf', rule: 'Finish Learn', earned: (p) => p.tutorialDone },
   { id: 'diver', name: 'Diver', rule: 'Make a 3-chain', earned: (p) => chainOf(p) >= 3 },
-  { id: 'frost', name: 'Snow cap', rule: 'Make a full house', earned: (p) => handAtLeast(p, 'fullHouse') },
+  { id: 'frost', name: 'Snow cap', rule: 'Make a straight', earned: (p) => handAtLeast(p, 'straight') },
   { id: 'captain', name: 'Captain', rule: '3-day Daily Tide streak', earned: (p) => longestStreak(p) >= 3, soFar: (p) => `best ${longestStreak(p)}` },
 ];
 

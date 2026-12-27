@@ -11,6 +11,17 @@ describe('daily puzzles', () => {
     expect(new Set(DAILY_PUZZLES.map((p) => p[0])).size).toBe(DAILY_PUZZLES.length);
   });
 
+  it('mixes the shapes and the difficulty', () => {
+    const shape = ([text]: (typeof DAILY_PUZZLES)[number]) => {
+      const rows = text.split('/').map((line) => line.split(' '));
+      return rows[0]!.map((_, col) => rows.filter((row) => row[col] !== '..').length).join('');
+    };
+    const shapes = DAILY_PUZZLES.map(shape);
+    expect(shapes.filter((s, i) => s === shapes[i - 1])).toEqual([]);
+    expect(Math.max(...shapes.map((s) => shapes.filter((t) => t === s).length))).toBeLessThanOrEqual(8);
+    expect(DAILY_PUZZLES.filter((p) => p[1] === 4)).toHaveLength(122);
+  });
+
   it('can each be solved in par and no fewer, starting as the hint says', () => {
     for (const [text, par, col, row, dir] of DAILY_PUZZLES) {
       const board = parseBoard(text.split('/'));

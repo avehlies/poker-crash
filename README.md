@@ -15,7 +15,7 @@ offline after the first visit and can be installed.
 | Endless | Play until the tide wins. Levels 1-3 Low Tide, 4-6 Kelp Market (kelp), 7-9 Storm Drain (surges), 10 on Ice Shelf (ice) |
 | Sprint | Three minutes in Low Tide |
 | Daily Tide | Three minutes on tiles everyone gets that day, numbered from #1 on 26 December 2026. The first finished run counts; later ones are practice. An unfinished run is kept and resumed. A calendar shows past days; a missed one can be played late, which does not mend a streak |
-| Puzzles | 30 boards in four groups (Shore, Reef, Deep, Trench) with a move limit, undo, reset and hint. Solved puzzles, the first of each group and the next three unsolved are open. Moves are taken one at a time from a resting board |
+| Puzzles | 42 boards in five groups (Shore, Reef, Deep, Trench, and Harbor in its own night setting) with a move limit, undo, reset and hint. Solved puzzles, the first of each group and the next three unsolved are open. Moves are taken one at a time from a resting board |
 | Daily Puzzle | One small board a day, at the head of the puzzles, with a par of three or four moves. Every move counts until it is solved, resets included, and the result shares as a square per move |
 | Learn | Eight short lessons with Pim, with skip and back. A first visit starts with the focus here |
 
