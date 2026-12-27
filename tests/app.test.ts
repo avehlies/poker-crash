@@ -202,7 +202,36 @@ describe('puzzle session', () => {
   });
 });
 
+describe('raise', () => {
+  const rows = (session: ReturnType<typeof createSession>) => session.state.board.filter(Boolean).length / 6;
+
+  it('brings one whole row for a tap', () => {
+    const session = createSession({ seed: 7 });
+    const before = rows(session);
+    session.tick(true);
+    for (let i = 0; i < 30; i++) session.tick(false);
+    expect([rows(session), session.state.raising, session.state.rise]).toEqual([before + 1, false, expect.any(Number)]);
+    expect(run(session.replay).board).toEqual(session.state.board);
+  });
+
+  it('keeps going while held, and finishes the row when let go', () => {
+    const session = createSession({ seed: 7 });
+    const before = rows(session);
+    for (let i = 0; i < 20; i++) session.tick(true);
+    for (let i = 0; i < 30; i++) session.tick(false);
+    expect([rows(session), session.state.raising]).toEqual([before + 2, false]);
+  });
+});
+
 describe('slider', () => {
+  it('waits for a blocked way only while the tile is held', () => {
+    const state = createGame(1, createConfig({ tide: false }), parseLayout(['Ts Jh .. .. .. ..']));
+    state.board[1]!.phase = 'lock';
+    const slide = { id: state.board[0]!.id, target: 3 };
+    expect(advanceSlide(state, { ...slide, held: true })).toEqual({ command: null, done: false });
+    expect(advanceSlide(state, slide).done).toBe(true);
+  });
+
   it('stops at kelp and when the moves are spent', () => {
     const state = createGame(1, createConfig({ mode: 'puzzle', moveLimit: 1 }), parseLayout(['Ts Jh .. Qd .. ..']));
     const id = state.board[0]!.id;
