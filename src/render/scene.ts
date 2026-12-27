@@ -22,7 +22,7 @@ import {
 import { createEffects, type Spawn } from './effects';
 import { computeLayout, type Layout } from './layout';
 import { createMotion } from './motion';
-import { RANK_STYLES, SEA } from './palette';
+import { GLASS, RANK_STYLES, SEA, type GlassId } from './palette';
 import { drawTile } from './tileArt';
 import type { BoardGeometry } from '../input/drag';
 
@@ -78,7 +78,6 @@ function backOut(t: number): number {
 }
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-const rankColor = (rank: number) => parseInt(RANK_STYLES[rank]?.fill.slice(1) ?? 'ffffff', 16);
 
 export type EffectName = 'clear' | 'crash' | 'break' | 'thaw' | 'untangle';
 
@@ -183,6 +182,8 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
   const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reducedChoice: boolean | null = null;
   let plainTiles = false;
+  let glass: GlassId = 'shore';
+  const rankColor = (rank: number) => parseInt(GLASS[glass][rank]?.fill.slice(1) ?? 'ffffff', 16);
   let reduced = motionQuery.matches;
   motionQuery.addEventListener('change', () => (reduced = reducedChoice ?? motionQuery.matches));
 
@@ -249,7 +250,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     let texture = textures.get(key);
     if (!texture) {
       const canvas = document.createElement('canvas');
-      drawTile(canvas, rank, suit, Math.ceil(layout.cell * resolution), coat, plainTiles);
+      drawTile(canvas, rank, suit, Math.ceil(layout.cell * resolution), coat, plainTiles, glass);
       textures.set(key, (texture = Texture.from(canvas)));
     }
     return texture;
@@ -664,6 +665,14 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     setReducedMotion(value: boolean | null) {
       reducedChoice = value;
       reduced = value ?? motionQuery.matches;
+    },
+
+    /** Which colors of glass the tiles are cut from. */
+    setGlass(next: GlassId) {
+      if (next === glass) return;
+      glass = next;
+      // Sprites are retargeted on the next draw.
+      buildTextures();
     },
 
     /** Flat tiles with larger glyphs. */

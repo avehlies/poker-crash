@@ -15,7 +15,9 @@ import { dailyView, handLabel, monthOf, resultLine, titleLine } from './dailyVie
 import { canPost, postScore, scoresUrl } from './scorePost';
 import { vibrate } from './feedback';
 import { challengeView, outcome } from './challengeView';
+import { earnedLooks, GLASS_LOOKS, OUTFIT_LOOKS, worn } from './looks';
 import { createAccumulator } from './loop';
+import { BEST_HANDS } from './bestHand';
 import { newSeed } from './platform';
 import { nextPuzzle, unlockedPuzzles } from './puzzles';
 import { canFullscreen, createWakeLock, toggleFullscreen } from './pwa';
@@ -97,6 +99,8 @@ export async function startApp(root: HTMLElement) {
   let pimTicks = 0;
   let rotateTicks = 600;
   let overAt = 0;
+  /** The looks already earned when this game began. */
+  let had: string[] = [];
   let loopPaused = false;
 
   const ui = createUi(root, onUiAction, (name, value) => {
@@ -151,8 +155,25 @@ export async function startApp(root: HTMLElement) {
     audio.mute(s.muted);
     scene.setReducedMotion(s.reducedMotion === 'system' ? null : s.reducedMotion === 'on');
     scene.setHighContrast(s.highContrast);
+    applyLooks();
     ui.settings(s, canFullscreen());
     writeSave(save);
+  }
+
+  function applyLooks() {
+    const { settings, progress } = save;
+    scene.setGlass(worn(GLASS_LOOKS, settings.glass, progress));
+    ui.setOutfit(worn(OUTFIT_LOOKS, settings.outfit, progress));
+  }
+
+  function showLooks() {
+    const { settings, progress } = save;
+    const cards = <Id extends string>(looks: typeof GLASS_LOOKS | typeof OUTFIT_LOOKS, chosen: Id) =>
+      looks.map(({ id, name, rule, earned }) => ({ id, name, rule, open: earned(progress), chosen: id === chosen }));
+    ui.looks(
+      cards(GLASS_LOOKS, worn(GLASS_LOOKS, settings.glass, progress)),
+      cards(OUTFIT_LOOKS, worn(OUTFIT_LOOKS, settings.outfit, progress)),
+    );
   }
 
   function refreshMenus() {
@@ -236,6 +257,7 @@ export async function startApp(root: HTMLElement) {
   function begin(next: PlayMode, made: Session) {
     mode = next;
     session = made;
+    had = earnedLooks(save.progress);
     bannerTicks = pimTicks = 0;
     leftDaily = null;
     passed = !!challenge && session.state.score > challenge.score;
@@ -370,6 +392,8 @@ export async function startApp(root: HTMLElement) {
     overAt = performance.now();
     writeSave(save);
     ui.results(results);
+    const found = earnedLooks(save.progress).filter((name) => !had.includes(name));
+    ui.unlocked(found);
     ui.banner(null);
     show('over');
   }
@@ -395,7 +419,16 @@ export async function startApp(root: HTMLElement) {
     ...(hasShareSheet() ? [{ action: 'copy', label: 'Copy text' }] : []),
   ];
 
+  /** Feats that unlock looks, kept from every finished run. */
+  function recordFeats() {
+    const p = save.progress;
+    p.bestChain = Math.max(p.bestChain, session.bestChain);
+    const hand = session.bestHand;
+    if (hand && (!p.bestHand || BEST_HANDS.indexOf(hand) > BEST_HANDS.indexOf(p.bestHand))) p.bestHand = hand;
+  }
+
   function finishRun(sprintDone: boolean) {
+    recordFeats();
     const { score, level, cleared } = session.state;
     const runMode = mode === 'sprint' ? 'sprint' : 'endless';
     const key = runMode === 'sprint' ? 'bestSprint' : 'bestEndless';
@@ -448,6 +481,7 @@ export async function startApp(root: HTMLElement) {
   }
 
   function finishDaily(timeUp: boolean) {
+    recordFeats();
     const { day, late } = daily;
     const { score } = session.state;
     const { bestChain: chain, bestHand: hand, survived: stretches } = session;
@@ -604,7 +638,17 @@ export async function startApp(root: HTMLElement) {
       selectDay(Number(name.slice('day-'.length)));
       ui.focus('daily-play');
     }
-    else if (name === 'puzzles') {
+    else if (name === 'looks') {
+      showLooks();
+      show('looks', `glass-${worn(GLASS_LOOKS, settings.glass, save.progress)}`);
+    } else if (name.startsWith('glass-') || name.startsWith('outfit-')) {
+      const id = name.slice(name.indexOf('-') + 1);
+      if (name.startsWith('glass-')) settings.glass = GLASS_LOOKS.find((l) => l.id === id)!.id;
+      else settings.outfit = OUTFIT_LOOKS.find((l) => l.id === id)!.id;
+      applySettings();
+      showLooks();
+      ui.focus(name);
+    } else if (name === 'puzzles') {
       refreshMenus();
       const unsolved = PUZZLES.find((p) => !save.progress.solved.includes(p.id));
       show('puzzles', unsolved?.id);
@@ -626,6 +670,7 @@ export async function startApp(root: HTMLElement) {
       save.progress = { ...defaultProgress(), rotateDismissed: save.progress.rotateDismissed };
       writeSave(save);
       clearRuns();
+      applyLooks();
       refreshMenus();
       show('settings', 'reset-progress');
     } else if (name.startsWith('toggle-')) {
@@ -646,6 +691,7 @@ export async function startApp(root: HTMLElement) {
     else if (screen === 'settings') show(from.settings, 'settings');
     else if (screen === 'confirm') show('settings', 'reset-progress');
     else if (screen === 'puzzles') quit();
+    else if (screen === 'looks') show('title', 'looks');
     else if (screen === 'daily') show('title', 'daily');
     else if (screen === 'challenge') quit();
     else if (screen === 'paused') show('playing');

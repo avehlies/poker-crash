@@ -1,5 +1,7 @@
 /** Settings and progress in one versioned record. Storage may be missing or throw. */
 import { RANK_COUNT, ROW_UNITS, SUIT_COUNT, type GameState } from '../core';
+import { GLASS, type GlassId } from '../render/palette';
+import { OUTFITS, type OutfitId } from '../ui/pim';
 import { BEST_HANDS, type BestHand } from './bestHand';
 import { dailyConfig, type DailyResult } from './daily';
 import { parseInputs, type DailyInputs } from './dailyReplay';
@@ -23,6 +25,9 @@ export interface Settings {
   /** Which hand the on-screen buttons favour. */
   hand: 'right' | 'left';
   vibration: boolean;
+  /** The looks chosen; a locked one is not worn. */
+  glass: GlassId;
+  outfit: OutfitId;
 }
 
 export interface Progress {
@@ -35,6 +40,9 @@ export interface Progress {
   rotateDismissed: boolean;
   /** Daily Tide results by day number. */
   daily: Record<string, DailyResult>;
+  /** Longest chain and best hand of any finished run. */
+  bestChain: number;
+  bestHand: BestHand | null;
 }
 
 export interface Save {
@@ -51,6 +59,8 @@ export const defaultSettings = (): Settings => ({
   highContrast: false,
   hand: 'right',
   vibration: true,
+  glass: 'shore',
+  outfit: 'oilskin',
 });
 
 export const defaultProgress = (): Progress => ({
@@ -60,6 +70,8 @@ export const defaultProgress = (): Progress => ({
   tutorialDone: false,
   rotateDismissed: false,
   daily: {},
+  bestChain: 1,
+  bestHand: null,
 });
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -118,6 +130,8 @@ export function migrate(stored: string | null, legacyBest: string | null = null)
       highContrast: flag(s.highContrast, d.highContrast),
       hand: oneOf(s.hand, ['right', 'left'], d.hand),
       vibration: flag(s.vibration, d.vibration),
+      glass: oneOf(s.glass, Object.keys(GLASS) as GlassId[], d.glass),
+      outfit: oneOf(s.outfit, Object.keys(OUTFITS) as OutfitId[], d.outfit),
     },
     progress: {
       bestEndless: score(p.bestEndless) || (stored === null ? score(Number(legacyBest)) : 0),
@@ -126,6 +140,8 @@ export function migrate(stored: string | null, legacyBest: string | null = null)
       tutorialDone: flag(p.tutorialDone, false),
       rotateDismissed: flag(p.rotateDismissed, false),
       daily: dailyResults(p.daily),
+      bestChain: Math.max(1, whole(p.bestChain)),
+      bestHand: BEST_HANDS.includes(p.bestHand as BestHand) ? (p.bestHand as BestHand) : null,
     },
   };
 }

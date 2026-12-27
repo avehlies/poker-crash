@@ -17,8 +17,29 @@ export const PIM_LINES: Record<PimMood, string> = {
 };
 
 const INK = '#1d2b33';
-const COAT = '#e3a63b';
-const SHADE = '#b97a25';
+
+/** What Pim wears. `extra` is drawn over the coat and head. */
+export const OUTFITS = {
+  oilskin: { coat: '#e3a63b', shade: '#b97a25', sheen: '#ffe3a0', fold: '#8a520f', sleeve: '#f2c568', extra: '' },
+  harbor: {
+    coat: '#d0493f', shade: '#9e2f2c', sheen: '#ffb3a3', fold: '#6d1512', sleeve: '#ee7a6b',
+    extra: `<path d="M32 62Q50 72 68 62L67 70Q50 79 33 70ZM60 72l8 18-9 3-5-18Z" fill="#f4efe2" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/><path d="M39 67l-2 6M50 70v6M61 67l2 6M58 82l8-2" stroke="#2f5d8c" stroke-width="3"/>`,
+  },
+  diver: {
+    coat: '#1f8f8a', shade: '#146560', sheen: '#9fe8da', fold: '#06403d', sleeve: '#43b5ac',
+    extra: `<g fill="none" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"><path d="M70 30h9v26q0 6-7 6" stroke="#ff8a5c" stroke-width="5"/><path d="M29 24q10-5 21 1 11-6 21-1l-2 9q-9 5-19-2-10 7-19 2Z" fill="#9fe6ff" fill-opacity=".55"/></g>`,
+  },
+  captain: {
+    coat: '#2b3f73', shade: '#1b2a52', sheen: '#8fa8e6', fold: '#0d1636', sleeve: '#4a63a3',
+    extra: `<g stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"><path d="M27 17q2-15 23-15t23 15Z" fill="#f4efe2"/><path d="M25 17h50v7H25Z" fill="#2b3f73"/><path d="M36 24q14 8 28 0Z" fill="#141c36"/><circle cx="50" cy="14" r="4" fill="#ffd655"/></g><g fill="#ffd655"><circle cx="43" cy="85" r="2.6"/><circle cx="57" cy="85" r="2.6"/><circle cx="43" cy="96" r="2.6"/><circle cx="57" cy="96" r="2.6"/></g>`,
+  },
+  frost: {
+    coat: '#cfe6f2', shade: '#8fb6cf', sheen: '#ffffff', fold: '#47708c', sleeve: '#eef8ff',
+    extra: `<g stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"><path d="M28 22q1-18 22-18t22 18Z" fill="#c2455a"/><path d="M26 19h48v8H26Z" fill="#f4f8fb"/><circle cx="50" cy="4" r="6" fill="#f4f8fb"/><path d="M31 64q19 10 38 0v9q-19 9-38 0Z" fill="#f4f8fb"/></g>`,
+  },
+};
+export type OutfitId = keyof typeof OUTFITS;
+type Outfit = (typeof OUTFITS)[OutfitId];
 
 const eyes = (left: string, right: string) =>
   `<g stroke="${INK}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none">${left}${right}</g>`;
@@ -61,7 +82,7 @@ const EXTRAS: Partial<Record<PimMood, string>> = {
   sleepy: '<path d="M76 24h9l-9 10h9M89 10h7l-7 7h7" fill="none" stroke="#e9fbf6" stroke-width="2.6" stroke-linejoin="round"/>',
 };
 
-function arms(mood: PimMood): string {
+function arms(mood: PimMood, outfit: Outfit): string {
   const d = ARMS[ARM_FOR[mood]];
   const hands = [...d.matchAll(/M[\d .]+Q[\d .]+ (\d+) (\d+)/g)]
     .map(
@@ -72,8 +93,8 @@ function arms(mood: PimMood): string {
   const sleeve = (stroke: string, width: number) =>
     `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round"/>`;
   // A lighter line along the top of each sleeve.
-  const lit = `<path d="${d}" transform="translate(0 -1.8)" fill="none" stroke="#f2c568" stroke-width="3" stroke-linecap="round"/>`;
-  return sleeve(INK, 13) + sleeve(SHADE, 9) + lit + hands;
+  const lit = `<path d="${d}" transform="translate(0 -1.8)" fill="none" stroke="${outfit.sleeve}" stroke-width="3" stroke-linecap="round"/>`;
+  return sleeve(INK, 13) + sleeve(outfit.shade, 9) + lit + hands;
 }
 
 /*
@@ -88,7 +109,8 @@ const halo = (strength: number) =>
     .join('');
 
 /** The whole figure in one mood, as inline SVG. */
-export function pimSvg(mood: PimMood): string {
+export function pimSvg(mood: PimMood, id: OutfitId = 'oilskin'): string {
+  const outfit = OUTFITS[id];
   const glow = mood === 'defeated' ? '#b9c3b6' : mood === 'sleepy' || mood === 'worried' ? '#f3cd83' : '#ffe49a';
   const strength = mood === 'defeated' ? 0 : mood === 'sleepy' || mood === 'worried' ? 0.06 : 0.12;
   return `<svg class="pim" data-mood="${mood}" viewBox="0 0 100 124" aria-hidden="true" focusable="false">
@@ -96,13 +118,13 @@ export function pimSvg(mood: PimMood): string {
   <ellipse cx="50" cy="120" rx="33" ry="4" fill="#021620" opacity=".25"/>
   <g stroke="${INK}" stroke-width="2.5" stroke-linejoin="round">
     <path d="M32 107h15v10q0 3-4 3H28q-3-8 4-13ZM68 107H53v10q0 3 4 3h15q3-8-4-13Z" fill="#2f4752"/>
-    <path d="M34 67Q50 62 66 67Q80 86 80 108Q66 114 50 112Q34 114 20 108Q20 86 34 67Z" fill="${COAT}"/>
-    <path d="M66 68Q80 86 80 108Q70 113 58 113Q72 98 66 68Z" fill="#8a520f" opacity=".35" stroke="none"/>
-    <path d="M32 76Q24 90 24 104" fill="none" stroke="#ffe3a0" stroke-width="3.5" stroke-linecap="round" opacity=".8"/>
-    <path d="M50 74V111" fill="none" stroke="${SHADE}"/>
-    <path d="M33 66L50 70L41 80ZM67 66L50 70L59 80Z" fill="${SHADE}"/>
+    <path d="M34 67Q50 62 66 67Q80 86 80 108Q66 114 50 112Q34 114 20 108Q20 86 34 67Z" fill="${outfit.coat}"/>
+    <path d="M66 68Q80 86 80 108Q70 113 58 113Q72 98 66 68Z" fill="${outfit.fold}" opacity=".35" stroke="none"/>
+    <path d="M32 76Q24 90 24 104" fill="none" stroke="${outfit.sheen}" stroke-width="3.5" stroke-linecap="round" opacity=".8"/>
+    <path d="M50 74V111" fill="none" stroke="${outfit.shade}"/>
+    <path d="M33 66L50 70L41 80ZM67 66L50 70L59 80Z" fill="${outfit.shade}"/>
     <path d="M45 85h10M45 96h10" stroke="#2f4752" stroke-width="4" stroke-linecap="round"/>
-    <path d="M25 99h13M62 99h13" fill="none" stroke="${SHADE}"/>
+    <path d="M25 99h13M62 99h13" fill="none" stroke="${outfit.shade}"/>
     <path d="M29 112h9M57 112h9" fill="none" stroke="#7fa2ab" stroke-width="2" stroke-linecap="round"/>
     <g class="pim-head"${mood === 'defeated' || mood === 'sleepy' ? ' transform="rotate(7 50 62)"' : ''}>
       <path d="M42 14Q42 6 50 6T58 14" fill="none" stroke-width="3.5"/>
@@ -116,7 +138,8 @@ export function pimSvg(mood: PimMood): string {
       <g stroke="none">${FACES[mood]}</g>
     </g>
   </g>
-  ${arms(mood)}
+  ${arms(mood, outfit)}
+  ${outfit.extra}
   ${EXTRAS[mood] ?? ''}
 </svg>`;
 }
