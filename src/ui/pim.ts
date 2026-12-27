@@ -64,32 +64,55 @@ const EXTRAS: Partial<Record<PimMood, string>> = {
 function arms(mood: PimMood): string {
   const d = ARMS[ARM_FOR[mood]];
   const hands = [...d.matchAll(/M[\d .]+Q[\d .]+ (\d+) (\d+)/g)]
-    .map((m) => `<circle cx="${m[1]}" cy="${m[2]}" r="5.5" fill="#2f5661" stroke="${INK}" stroke-width="2"/>`)
+    .map(
+      ([, x, y]) =>
+        `<circle cx="${x}" cy="${y}" r="5.5" fill="#2f5661" stroke="${INK}" stroke-width="2"/><circle cx="${Number(x) - 1.6}" cy="${Number(y) - 1.8}" r="1.7" fill="#9fd0d4" opacity=".75"/>`,
+    )
     .join('');
   const sleeve = (stroke: string, width: number) =>
     `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round"/>`;
-  return sleeve(INK, 13) + sleeve(SHADE, 9) + hands;
+  // A lighter line along the top of each sleeve.
+  const lit = `<path d="${d}" transform="translate(0 -1.8)" fill="none" stroke="#f2c568" stroke-width="3" stroke-linecap="round"/>`;
+  return sleeve(INK, 13) + sleeve(SHADE, 9) + lit + hands;
 }
+
+/*
+ * Shading is flat translucent shapes, not gradients: the figure is on the page
+ * several times, and gradient ids would clash with copies that are hidden.
+ */
+
+/** The lamp light spreading, brightest nearest the glass. */
+const halo = (strength: number) =>
+  [44, 37, 30, 24]
+    .map((r) => `<circle cx="50" cy="40" r="${r}" fill="#ffe49a" opacity="${strength}"/>`)
+    .join('');
 
 /** The whole figure in one mood, as inline SVG. */
 export function pimSvg(mood: PimMood): string {
   const glow = mood === 'defeated' ? '#b9c3b6' : mood === 'sleepy' || mood === 'worried' ? '#f3cd83' : '#ffe49a';
-  const halo = mood === 'defeated' ? 0 : mood === 'sleepy' || mood === 'worried' ? 0.14 : 0.3;
+  const strength = mood === 'defeated' ? 0 : mood === 'sleepy' || mood === 'worried' ? 0.06 : 0.12;
   return `<svg class="pim" data-mood="${mood}" viewBox="0 0 100 124" aria-hidden="true" focusable="false">
-  <circle cx="50" cy="40" r="34" fill="#ffe49a" opacity="${halo}"/>
+  ${halo(strength)}
+  <ellipse cx="50" cy="120" rx="33" ry="4" fill="#021620" opacity=".25"/>
   <g stroke="${INK}" stroke-width="2.5" stroke-linejoin="round">
     <path d="M32 107h15v10q0 3-4 3H28q-3-8 4-13ZM68 107H53v10q0 3 4 3h15q3-8-4-13Z" fill="#2f4752"/>
     <path d="M34 67Q50 62 66 67Q80 86 80 108Q66 114 50 112Q34 114 20 108Q20 86 34 67Z" fill="${COAT}"/>
+    <path d="M66 68Q80 86 80 108Q70 113 58 113Q72 98 66 68Z" fill="#8a520f" opacity=".35" stroke="none"/>
+    <path d="M32 76Q24 90 24 104" fill="none" stroke="#ffe3a0" stroke-width="3.5" stroke-linecap="round" opacity=".8"/>
     <path d="M50 74V111" fill="none" stroke="${SHADE}"/>
     <path d="M33 66L50 70L41 80ZM67 66L50 70L59 80Z" fill="${SHADE}"/>
     <path d="M45 85h10M45 96h10" stroke="#2f4752" stroke-width="4" stroke-linecap="round"/>
     <path d="M25 99h13M62 99h13" fill="none" stroke="${SHADE}"/>
+    <path d="M29 112h9M57 112h9" fill="none" stroke="#7fa2ab" stroke-width="2" stroke-linecap="round"/>
     <g class="pim-head"${mood === 'defeated' || mood === 'sleepy' ? ' transform="rotate(7 50 62)"' : ''}>
       <path d="M42 14Q42 6 50 6T58 14" fill="none" stroke-width="3.5"/>
       <path d="M26 24L36 13H64L74 24Z" fill="#2f5661"/>
       <path d="M30 24H70L67 60H33Z" fill="${glow}"/>
+      <g stroke="none" fill="#fff"><ellipse cx="50" cy="42" rx="15" ry="17" opacity=".28"/><ellipse cx="50" cy="42" rx="10" ry="11" opacity=".22"/></g>
+      <path d="M33 25H67L66.6 30H33.4Z" fill="#8a520f" opacity=".3" stroke="none"/>
       <path d="M35 27L37 57M65 27L63 57" fill="none" stroke="#2f5661" stroke-width="3"/>
       <path d="M28 60H72L68 68H32Z" fill="#2f5661"/>
+      <path d="M32 22L38 16H58M33 63.5H52" fill="none" stroke="#9fd0d4" stroke-width="2" stroke-linecap="round"/>
       <g stroke="none">${FACES[mood]}</g>
     </g>
   </g>
