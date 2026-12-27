@@ -110,7 +110,7 @@ export const PAGE = `
        ${button('endless', 'Endless')}${button('sprint', 'Sprint (3 min)')}
        ${button('puzzles', 'Puzzles<small id="puzzles-line" aria-hidden="true">New daily puzzle</small>')}${button('learn', '<span id="learn-name">Learn</span><small id="learn-line" hidden>Eight short steps, no timer</small>', ' id="learn"')}
        ${button('howto', 'How to play')}${button('settings', 'Settings')}
-       ${button('looks', 'Looks')}
+       ${button('looks', 'Looks')}${button('records', 'Records')}
      </div>
      <p class="best-line"></p>`,
   )}
@@ -146,6 +146,7 @@ export const PAGE = `
     `<h2>Reset progress?</h2><p>Best scores, solved puzzles, Daily Tide results, streaks, earned looks and the tutorial mark will be washed away. Settings stay.</p>
      ${button('back', 'Keep them')}${button('confirm-reset', 'Yes, reset')}`,
   )}
+  ${panel('records', 'Records', `<h2>Records</h2><div id="records"></div>${button('back', 'Back')}`)}
   ${panel(
     'looks',
     'Looks',
