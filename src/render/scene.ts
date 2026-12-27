@@ -1,6 +1,7 @@
 import { Application, Container, Graphics, NineSliceSprite, Sprite, Text, Texture } from 'pixi.js';
 import type { GameEvent, GameState, HandType, MatchedHand, Position } from '../core';
 import { createAmbient } from './ambient';
+import { createCallout, createTally } from './callout';
 import { PAD, paintTheme, themeName, type Layer, type ThemeName } from './backgrounds';
 import {
   INSET,
@@ -22,7 +23,7 @@ import {
 import { createEffects, type Spawn } from './effects';
 import { computeLayout, type Layout } from './layout';
 import { createMotion } from './motion';
-import { RANK_STYLES, SEA } from './palette';
+import { GLASS, RANK_STYLES, SEA, type GlassId } from './palette';
 import { drawTile } from './tileArt';
 import type { BoardGeometry } from '../input/drag';
 
@@ -60,6 +61,7 @@ const DISSOLVE_TICKS = 16;
 const CRASH_MS = 700;
 const SHAKE_MS = 260;
 const SQUASH_MS = 120;
+const BUMP_MS = 220;
 const POP_MS = 190;
 /** A glint crosses the settled stack this often, and takes this long. */
 const GLINT_EVERY_MS = 7000;
@@ -78,7 +80,6 @@ function backOut(t: number): number {
 }
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-const rankColor = (rank: number) => parseInt(RANK_STYLES[rank]?.fill.slice(1) ?? 'ffffff', 16);
 
 export type EffectName = 'clear' | 'crash' | 'break' | 'thaw' | 'untangle';
 
@@ -103,7 +104,9 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
   const ratio = () => Math.min(window.devicePixelRatio || 1, 2);
   await app.init({
     preference: 'webgl',
-    antialias: true,
+    // Smooths the few drawn edges. Dense screens do not need it, and on phones it
+    // costs about a third of each frame.
+    antialias: ratio() < 2,
     autoDensity: true,
     resolution: ratio(),
     background: SEA.deep,
@@ -119,8 +122,15 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
   const scenery = new Container();
   const world = new Container();
   const backdrop = new Sprite(Texture.EMPTY);
-  const dangerTint = new Sprite(dangerTexture());
-  dangerTint.tint = SEA.danger;
+  // One warning light per column, so the eye goes to the stacks that are about to reach the top.
+  const dangerArt = dangerTexture();
+  const warnings = new Container();
+  const columnWarnings = Array.from({ length: columns }, () => {
+    const sprite = new Sprite(dangerArt);
+    sprite.tint = SEA.danger;
+    warnings.addChild(sprite);
+    return sprite;
+  });
   const effects = createEffects();
   const tileLayer = new Container();
   tileLayer.sortableChildren = true;
@@ -155,7 +165,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
   const labelLayer = new Container();
   const boardMask = new Graphics();
   const masked = new Container();
-  masked.addChild(dangerTint, tileLayer, water, crashBack, crashFront, glowLayer, effects.layer, effects.lightLayer);
+  masked.addChild(warnings, tileLayer, water, crashBack, crashFront, glowLayer, effects.layer, effects.lightLayer);
   masked.mask = boardMask;
   world.addChild(backdrop, boardMask, masked, cursorSprite, meter, labelLayer);
   app.stage.addChild(scenery, world);
@@ -183,6 +193,8 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
   const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reducedChoice: boolean | null = null;
   let plainTiles = false;
+  let glass: GlassId = 'shore';
+  const rankColor = (rank: number) => parseInt(GLASS[glass][rank]?.fill.slice(1) ?? 'ffffff', 16);
   let reduced = motionQuery.matches;
   motionQuery.addEventListener('change', () => (reduced = reducedChoice ?? motionQuery.matches));
 
@@ -199,6 +211,8 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
 
   /** Time since a tile landed, and its place along the hand it is locked in (0 to 1). */
   const landed = new Map<number, number>();
+  /** Tiles shoving against a way that is shut: which way, and for how long so far. */
+  const bumps = new Map<number, { dir: -1 | 1; age: number }>();
   const order = new Map<number, number>();
   let glintClock = GLINT_MS;
   /** Where the cursor is drawn, in cells; it glides after the real one. */
@@ -243,13 +257,16 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
   for (const sprite of bubbles) sprite.texture = bubbleArt;
   const labels: Label[] = [];
   const position = { col: 0, row: 0 };
+  const tally = createTally();
+  const callout = createCallout(shadeArt, words);
+  world.addChild(callout.edge, callout.box);
 
   function tileTexture(rank: number, suit: number, coat?: string): Texture {
     const key = `${rank}.${suit}.${coat ?? ''}`;
     let texture = textures.get(key);
     if (!texture) {
       const canvas = document.createElement('canvas');
-      drawTile(canvas, rank, suit, Math.ceil(layout.cell * resolution), coat, plainTiles);
+      drawTile(canvas, rank, suit, Math.ceil(layout.cell * resolution), coat, plainTiles, glass);
       textures.set(key, (texture = Texture.from(canvas)));
     }
     return texture;
@@ -309,8 +326,10 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     crashBack.visible = crashFront.visible = false;
     cursorSprite.texture = cursorTexture(cell, resolution);
 
-    dangerTint.position.set(x - INSET, y - INSET);
-    dangerTint.setSize(width + INSET * 2, cell * 3.2);
+    columnWarnings.forEach((sprite, col) => {
+      sprite.position.set(x + col * cell, y - INSET);
+      sprite.setSize(cell, cell * 4.5);
+    });
   }
 
   /** Fits the canvas to the window and the board to the host; cheap to call every frame. True if anything changed. */
@@ -344,6 +363,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     const rebuild = rescaled || next.cell !== layout.cell;
     const redraw = rebuild || next.x !== layout.x || next.y !== layout.y;
     layout = next;
+    if (redraw) callout.clear();
     if (rebuild) {
       buildTextures();
       effects.clear();
@@ -652,6 +672,11 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     resize,
     playEffect,
 
+    /** A move that could not be made: the tile leans that way and springs back. */
+    bump(id: number, dir: -1 | 1) {
+      bumps.set(id, { dir, age: 0 });
+    },
+
     /** 'low-tide' | 'kelp-market' | 'storm-drain' | 'ice-shelf'; unknown names fall back to Low Tide. */
     setTheme(name: string) {
       const next = themeName(name);
@@ -666,6 +691,14 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       reduced = value ?? motionQuery.matches;
     },
 
+    /** Which colors of glass the tiles are cut from. */
+    setGlass(next: GlassId) {
+      if (next === glass) return;
+      glass = next;
+      // Sprites are retargeted on the next draw.
+      buildTextures();
+    },
+
     /** Flat tiles with larger glyphs. */
     setHighContrast(value: boolean) {
       if (value === plainTiles) return;
@@ -677,10 +710,13 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     reset(state: GameState) {
       motion.reset(state);
       clearLabels();
+      callout.clear();
+      tally.reset();
       effects.clear();
       strengths.clear();
       order.clear();
       landed.clear();
+      bumps.clear();
       glide.shown = false;
       glintClock = GLINT_MS;
       slowFade = crashLeft = shakeLeft = flashLeft = 0;
@@ -698,6 +734,8 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
         for (const label of labels) label.row++;
       }
       for (const event of events) reactTo(event, state.config.lockTicks);
+      const banner = tally.read(events, state.chain);
+      if (banner) callout.show(banner, layout);
       remember(state);
     },
 
@@ -723,6 +761,14 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       glintClock = (glintClock + elapsed) % GLINT_EVERY_MS;
       // The diagonal the glint has reached; off the board for most of the time.
       const glintAt = reduced || plainTiles || glintClock > GLINT_MS ? -9 : (glintClock / GLINT_MS) * (columns + rows + 4) - 2;
+
+      // How near each column is to the top: 0 is clear of the last three rows, 3 is in the top one.
+      const nearTop = columnWarnings.map((_, col) => {
+        for (let row = rows - 1; row >= rows - 3; row--) {
+          if (state.board[row * columns + col]) return row - (rows - 4);
+        }
+        return 0;
+      });
 
       for (let i = 0; i < state.board.length; i++) {
         const tile = state.board[i];
@@ -788,10 +834,30 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
             py += (cell * (1 - sy)) / 2;
           }
         }
-        sprite.position.set(px, py);
+        // A stack near the top fidgets, more the nearer it is.
+        const near = nearTop[i % columns] ?? 0;
+        if (near > 0 && tile.phase === 'settled' && !reduced) {
+          py -= Math.abs(Math.sin(time / (150 - near * 25) + (i % columns))) * cell * 0.03 * near;
+        }
+        let shove = 0;
+        const bump = bumps.get(tile.id);
+        if (bump) {
+          bump.age += elapsed;
+          if (bump.age >= BUMP_MS) bumps.delete(tile.id);
+          else {
+            const t = bump.age / BUMP_MS;
+            // Still shown with reduced motion, as a single small lean.
+            shove = bump.dir * cell * (reduced ? 0.06 : 0.16 * Math.abs(Math.sin(t * Math.PI * 2)) * (1 - t * 0.6));
+          }
+        }
+        sprite.position.set(px + shove, py);
         sprite.setSize(cell * sx, cell * sy);
         sprite.alpha = opacity;
-        sprite.tint = 0xffffff;
+        // The stack that is in the top row, and about to lose the game, flushes red.
+        sprite.tint =
+          near === 3 && state.danger !== null && tile.phase !== 'lock'
+            ? mix(0xffffff, 0xff7a66, reduced ? 0.6 : 0.45 + 0.45 * Math.sin(time / 140))
+            : 0xffffff;
         // Lifted tiles pass over their neighbors.
         sprite.zIndex = tile.phase === 'lock' || tile.phase === 'move' ? 1 : 0;
         sprite.visible = true;
@@ -836,12 +902,14 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
         label.box.alpha = Math.min(1, label.ticks / 6);
       }
 
-      const high = state.board.slice(-state.config.columns * 3).some(Boolean);
       const danger = state.danger !== null;
-      dangerTint.visible = high || danger;
       // A slow swell of light, about once a second.
       const pulse = reduced ? 0.5 : 0.5 + 0.5 * Math.sin((time / 1000) * Math.PI * 2 * 1.1);
-      dangerTint.alpha = danger ? 0.5 + 0.35 * pulse : 0.3;
+      columnWarnings.forEach((sprite, col) => {
+        const near = nearTop[col] ?? 0;
+        sprite.visible = near > 0;
+        sprite.alpha = danger && near === 3 ? 0.75 + 0.25 * pulse : 0.35 + 0.2 * near;
+      });
       meter.visible = state.danger !== null;
       if (state.danger !== null) {
         const long = Math.max(8, width * (state.danger / dangerTicks));
@@ -885,6 +953,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
         if (!reduced && t < 0.85) spray(top + cell * 0.2);
       }
       effects.update(elapsed / 1000);
+      callout.update(elapsed, reduced);
       if (flashLeft > 0) backdrop.tint = mix(0xffffff, 0x8ef0dc, flashLeft / 220);
 
       // The board stays out of sight for the whole pause, so it is not a planning tool.

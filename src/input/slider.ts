@@ -32,19 +32,21 @@ export function nudge(state: GameState, pending: Slide | null, id: number, dir: 
  * The command to issue this tick, at most one cell. `done` means the slide is
  * over: it arrived, or the tile can no longer get there.
  */
-export function advanceSlide(state: GameState, slide: Slide): { command: Command | null; done: boolean } {
+export function advanceSlide(state: GameState, slide: Slide): { command: Command | null; done: boolean; blocked?: -1 | 1 } {
   const found = findTile(state, slide.id);
   const stop = { command: null, done: true };
   const wait = { command: null, done: false };
   if (!found || movesSpent(state)) return stop;
   const { col, row, tile } = found;
-  if (tile.coat === 'kelp' || tile.phase === 'lock' || tile.phase === 'fall') return stop;
   if (tile.phase === 'move') return wait;
   if (col === slide.target) return stop;
   const dir = slide.target > col ? 1 : -1;
+  /** Stops here, and says which way the tile could not go. */
+  const refuse = { ...stop, blocked: dir as -1 | 1 };
+  if (tile.coat === 'kelp' || tile.phase === 'lock' || tile.phase === 'fall') return refuse;
   const other = state.board[row * state.config.columns + col + dir];
-  if (other?.coat === 'kelp') return stop;
-  if (other?.phase === 'lock' || other?.phase === 'fall') return slide.held ? wait : stop;
+  if (other?.coat === 'kelp') return refuse;
+  if (other?.phase === 'lock' || other?.phase === 'fall') return slide.held ? wait : refuse;
   if (other?.phase === 'move') return wait;
   return { command: { type: 'move', col, row, dir }, done: false };
 }

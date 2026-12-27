@@ -1,4 +1,4 @@
-import { RANK_STYLES } from './palette';
+import { GLASS, RANK_STYLES, type GlassId, type RankStyle } from './palette';
 
 /*
  * Sea-glass card tiles, all drawn here: thick polished slabs with the rank upper
@@ -385,8 +385,7 @@ function drawPlainTile(ctx: Ctx, rank: number, suit: number, size: number) {
 }
 
 /** The body of the slab: contact shadow, side wall and a lit face. */
-function drawSlab(ctx: Ctx, rank: number, suit: number, size: number) {
-  const style = RANK_STYLES[rank]!;
+function drawSlab(ctx: Ctx, style: RankStyle, rank: number, suit: number, size: number) {
   const seed = rank * 4 + suit;
   const p = (v: number) => v * size;
   const gradient = (x0: number, y0: number, x1: number, y1: number, stops: [number, string][]) => {
@@ -520,17 +519,18 @@ export function drawTile(
   size: number,
   coat?: string | null,
   plain = false,
+  glass: GlassId = 'shore',
 ): void {
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d');
-  const style = RANK_STYLES[rank];
+  const style = GLASS[glass][rank];
   if (!ctx || !style) return;
   if (plain) {
     drawPlainTile(ctx, rank, suit, size);
     if (coat) COATS[coat]?.(ctx, size);
     return;
   }
-  drawSlab(ctx, rank, suit, size);
+  drawSlab(ctx, style, rank, suit, size);
   // Glyphs are inlaid: an offset edge below them, dark under light ink and the reverse.
   const edge = style.ink === '#ffffff' ? 'rgba(0,6,34,0.5)' : 'rgba(255,255,255,0.62)';
   ctx.strokeStyle = edge;

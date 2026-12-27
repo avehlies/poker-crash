@@ -1,14 +1,14 @@
 import type { Settings } from '../app/save';
 import type { Device, Direction } from '../input/types';
-import { RANK_NAMES, SUIT_NAMES } from '../render/palette';
+import { RANK_NAMES, SUIT_NAMES, type GlassId } from '../render/palette';
 import { drawTile } from '../render/tileArt';
 import { hintText, type PlayMode } from './hints';
 import { gridFocus } from './menuNav';
-import { PIM_LINES, pimSvg, type PimMood } from './pim';
+import { PIM_LINES, pimSvg, type OutfitId, type PimMood } from './pim';
 import { PAGE, SWELL_COSTS } from './templates';
 import { formatTime } from './time';
 
-export type Screen = 'title' | 'howto' | 'settings' | 'confirm' | 'puzzles' | 'daily' | 'challenge' | 'playing' | 'paused' | 'over';
+export type Screen = 'title' | 'howto' | 'settings' | 'confirm' | 'looks' | 'puzzles' | 'daily' | 'challenge' | 'playing' | 'paused' | 'over';
 
 export interface Hud {
   score: number;
@@ -56,6 +56,14 @@ export interface PuzzleCard {
   number: number;
   open: boolean;
   solved: boolean;
+}
+
+export interface LookCard {
+  id: string;
+  name: string;
+  rule: string;
+  open: boolean;
+  chosen: boolean;
 }
 
 export interface CalendarDay {
@@ -128,7 +136,8 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
   const meter = find('.swell-meter');
   const fill = find('.swell-fill');
   const timer = find('#timer');
-  let pim = '';
+  let pim: PimMood | '' = '';
+  let outfit: OutfitId = 'oilskin';
   let swell = -1;
   let score = 0;
   let motion: Settings['reducedMotion'] = 'system';
@@ -141,11 +150,15 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
   /** Restarts the pop without forcing a layout. */
   const pop = (element: HTMLElement) => (element.dataset.pop = element.dataset.pop === 'a' ? 'b' : 'a');
 
+  function dress() {
+    const svg = pimSvg(pim || 'idle', outfit);
+    for (const slot of slots) slot.innerHTML = svg;
+  }
+
   function setPim(mood: PimMood, line: string = PIM_LINES[mood]) {
     if (pim !== mood) {
       pim = mood;
-      const svg = pimSvg(mood);
-      for (const slot of slots) slot.innerHTML = svg;
+      dress();
     }
     for (const element of lines) if (element.textContent !== line) element.textContent = line;
   }
@@ -241,6 +254,23 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
     holder.scrollIntoView({ block: 'nearest' });
   }
 
+  /** One choice on the Looks screen: a picture, the name and how it is earned. */
+  function lookButton(kind: 'glass' | 'outfit', card: LookCard, picture: HTMLElement) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'look';
+    button.dataset.action = `${kind}-${card.id}`;
+    button.disabled = !card.open;
+    button.setAttribute('aria-pressed', String(card.chosen));
+    const name = document.createElement('b');
+    name.textContent = card.name;
+    const rule = document.createElement('small');
+    rule.textContent = card.chosen ? 'In use' : card.open ? 'Use' : card.rule;
+    picture.setAttribute('aria-hidden', 'true');
+    button.append(picture, name, rule);
+    return button;
+  }
+
   setPim('idle');
   setSwell(0);
 
@@ -249,6 +279,42 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
     raiseButton: find<HTMLButtonElement>('#raise'),
 
     setPim,
+    setOutfit(next: OutfitId) {
+      if (next === outfit) return;
+      outfit = next;
+      dress();
+    },
+
+    looks(glass: readonly LookCard[], outfits: readonly LookCard[]) {
+      find('#glass-looks').replaceChildren(
+        ...glass.map((card) => {
+          const picture = document.createElement('span');
+          picture.className = 'look-glass';
+          for (let rank = 0; rank < RANK_NAMES.length; rank++) {
+            const canvas = document.createElement('canvas');
+            drawTile(canvas, rank, rank % SUIT_NAMES.length, 64, null, false, card.id as GlassId);
+            picture.append(canvas);
+          }
+          return lookButton('glass', card, picture);
+        }),
+      );
+      find('#outfit-looks').replaceChildren(
+        ...outfits.map((card) => {
+          const picture = document.createElement('span');
+          picture.className = 'look-pim';
+          picture.innerHTML = pimSvg('pleased', card.id as OutfitId);
+          return lookButton('outfit', card, picture);
+        }),
+      );
+    },
+
+    /** Looks a game has just earned, on its results. */
+    unlocked(names: readonly string[]) {
+      const note = find('#unlocked');
+      note.hidden = names.length === 0;
+      note.textContent = names.length ? `New in Looks: ${names.join(', ')}` : '';
+      if (names.length) announce.textContent += ` ${note.textContent}.`;
+    },
     /** The Swell meter, 0..1000. Also enables the powers that can be afforded. */
     setSwell,
 
