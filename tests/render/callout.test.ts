@@ -5,7 +5,8 @@ import { createTally, timeBanner } from '../../src/render/callout';
 const matched = (chain: number, points: number, multiplier = chain): GameEvent => ({
   type: 'matched',
   chain,
-  hands: [{ type: 'kind', cells: [], ids: [], points, multiplier }],
+  // The points say which grand hand is meant, if any.
+  hands: [{ type: points >= 10000 ? 'royalFlush' : points >= 1500 ? 'straight' : 'kind', cells: [], ids: [], points, multiplier }],
 });
 
 describe('callout tally', () => {
@@ -21,6 +22,17 @@ describe('callout tally', () => {
     expect(tally.read([{ type: 'chainEnded', chain: 3 }], 1)).toBeNull();
     tally.read([matched(1, 100)], 1);
     expect(tally.read([matched(2, 200)], 2)?.detail).toBe('+300');
+  });
+
+  it('names four of a kind and a full house, but not a short flush', () => {
+    const hand = (type: 'kind' | 'fullHouse' | 'flush', cards: number): GameEvent => ({
+      type: 'matched',
+      chain: 1,
+      hands: [{ type, cells: Array.from({ length: cards }, (_, col) => ({ col, row: 0 })), ids: [], points: 400, multiplier: 1 }],
+    });
+    expect(createTally().read([hand('kind', 4)], 1)?.title).toBe('Four of a kind!');
+    expect(createTally().read([hand('fullHouse', 5)], 1)?.title).toBe('Full house!');
+    expect(createTally().read([hand('flush', 4)], 1)).toBeNull();
   });
 
   it('names the grand hands', () => {

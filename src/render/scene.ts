@@ -1,7 +1,7 @@
 import { Application, Container, Graphics, NineSliceSprite, Sprite, Text, Texture } from 'pixi.js';
 import type { GameEvent, GameState, HandType, MatchedHand, Position } from '../core';
 import { createAmbient } from './ambient';
-import { createCallout, createTally, timeBanner } from './callout';
+import { createCallout, createTally, timeBanner, type Banner } from './callout';
 import { PAD, flatten, paintTheme, themeName, type Layer, type ThemeName } from './backgrounds';
 import {
   INSET,
@@ -531,6 +531,20 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     }
   }
 
+  /** Bursts of light across the top of the board, one after another, for the rare moments. */
+  function fireworks(bursts: number) {
+    if (reduced) return;
+    const { cell, x, y, width } = layout;
+    const tints = [0xffe08a, 0xff8fb0, 0xa8fff0];
+    for (let n = 0; n < bursts; n++) {
+      const cx = x + width * (0.15 + ((n * 0.618) % 1) * 0.7);
+      const cy = y + cell * (1 + ((n * 0.382) % 1) * 3);
+      const tint = tints[n % tints.length]!;
+      effects.spawn({ kind: 'ring', x: cx, y: cy, from: cell * 0.4, to: cell * 2.4, life: 0.5, delay: n * 0.16, tint });
+      for (let i = 0; i < 7; i++) sparkle(cx, cy, cell * 1.8, n * 0.16, tint);
+    }
+  }
+
   function playEffect(name: string, options: EffectOptions = {}) {
     const cells = options.cells ?? [];
     if (name === 'clear') wave(cells, Math.max(1, Math.min(3, options.strength ?? 1)));
@@ -657,6 +671,8 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
         const base = hand.points / Math.max(1, hand.multiplier);
         const strength = Math.min(3, (base >= 1500 ? 3 : base >= 400 ? 2 : 1) + (event.chain > 2 ? 1 : 0));
         addLabel(hand, event.chain, lockTicks, strength);
+        if (hand.type === 'royalFlush') fireworks(7);
+        else if (hand.type === 'straight') fireworks(3);
         hand.ids.forEach((id, i) => {
           strengths.set(id, Math.max(strength, strengths.get(id) ?? 0));
           order.set(id, hand.ids.length > 1 ? i / (hand.ids.length - 1) : 0);
@@ -687,6 +703,16 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     canvas: app.canvas,
     resize,
     playEffect,
+
+    /** A moment that is not on the board itself, such as passing your best. */
+    get announcing() {
+      return callout.busy;
+    },
+
+    celebrate(banner: Banner) {
+      callout.show(banner, layout);
+      fireworks(4);
+    },
 
     /** A move that could not be made: the tile leans that way and springs back. */
     bump(id: number, dir: -1 | 1) {
