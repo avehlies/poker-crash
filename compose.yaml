@@ -1,4 +1,4 @@
-# Builds the game and serves it on http://<this machine>:8080.
+# Builds the game and serves it, with a Valkey for versus rooms, on http://<this machine>:8080.
 # Use compose.npm.yaml as well to join Nginx Proxy Manager's Docker network.
 services:
   poker-crash:
@@ -7,11 +7,25 @@ services:
     container_name: poker-crash
     restart: unless-stopped
     read_only: true
-    tmpfs:
-      - /tmp
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    environment:
+      VALKEY_URL: redis://valkey:6379/0
+    depends_on:
+      valkey:
+        condition: service_healthy
     ports:
       - "${POKER_CRASH_PORT:-8080}:8080"
+
+  # Holds the versus rooms. Nothing is saved to disk: rooms are short-lived.
+  valkey:
+    image: valkey/valkey:8.1-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5

@@ -18,7 +18,8 @@ export default defineConfig({
   testDir: 'tests/e2e',
   // Each test has its own page, so tests of one file can run side by side and shards come out even.
   fullyParallel: true,
-  workers: 2,
+  // A runner has too few cores to draw two pages at once without tests timing out.
+  workers: process.env.CI ? 1 : 2,
   timeout: 60_000,
   reporter: 'list',
   use: { baseURL: 'http://localhost:4173', trace: 'off' },
@@ -36,6 +37,8 @@ export default defineConfig({
     },
   ],
   webServer: [
+    // The game's server, for versus: the preview servers pass /ws on to it.
+    { command: 'npm run build:server && npm start', env: { PORT: '8081' }, url: 'http://localhost:8081/healthz', reuseExistingServer: false },
     site(4173, 'dist', ''),
     // Only scorePost.spec.ts uses this one. Its address is never reached: the tests answer for it.
     site(4174, 'node_modules/.cache/scores-site', 'https://scores.example.test/daily-scores'),

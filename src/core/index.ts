@@ -6,3 +6,4 @@ export * from './deal';
 export * from './scoring';
 export * from './game';
 export * from './replay';
+export * from './attack';

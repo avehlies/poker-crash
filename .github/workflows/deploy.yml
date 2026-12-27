@@ -160,6 +160,22 @@ jobs:
           echo "Last seen: /healthz returned '$health' (wanted 200)" >&2
           exit 1
 
+      - name: Check the websocket
+        run: |
+          # An upgraded connection shows that versus matches can get through Cloudflare and Traefik.
+          for _ in $(seq 12); do
+            code=$(curl -s -o /dev/null -m 10 --http1.1 -w '%{http_code}' \
+              -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+              -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$SITE_URL/ws" || true)
+            if [ "$code" = "101" ]; then
+              echo "$SITE_URL/ws upgrades"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Last seen: /ws returned '$code' (wanted 101)" >&2
+          exit 1
+
       # Only now does `current` move, so a release that failed to apply or verify is never recorded as live.
       - name: Mark the release live
         run: printf '%s' "$SHA" | aws s3 cp - "s3://$DEPLOY_BUCKET/current"

@@ -81,6 +81,8 @@ export interface GameState {
   over: boolean;
   /** Null while playing; set together with `over`. */
   finished: FinishReason | null;
+  /** Versus only: attacks waiting to drop, oldest first, and their own random stream. */
+  incoming?: { waiting: { count: number; timer: number }[]; rng: number };
 }
 
 export type Command =
@@ -88,7 +90,9 @@ export type Command =
   | { type: 'raise'; held: boolean }
   | { type: 'break'; col: number; row: number }
   | { type: 'slow' }
-  | { type: 'crash' };
+  | { type: 'crash' }
+  /** Versus: an attack of `count` frozen tiles from the other board. */
+  | { type: 'receive'; count: number };
 
 export type HandType = 'kind' | 'flush' | 'fullHouse' | 'straight' | 'royalFlush';
 
@@ -110,6 +114,10 @@ export type GameEvent =
   | { type: 'chainEnded'; chain: number }
   | { type: 'rowAdded'; ids: number[] }
   | { type: 'levelUp'; level: number }
+  /** Versus: tiles to send, after any that were used up cancelling what was waiting. */
+  | { type: 'attack'; count: number }
+  /** Versus: frozen tiles have appeared at the top. */
+  | { type: 'dropped'; ids: number[] }
   | { type: 'dangerStarted' }
   | { type: 'dangerEnded' }
   | { type: 'gameOver'; score: number }

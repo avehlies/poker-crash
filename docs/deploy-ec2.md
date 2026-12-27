@@ -15,7 +15,7 @@ player ──► Cloudflare (DNS, TLS, proxy; free)
               │  HTTPS, Origin CA certificate; port 443 open to Cloudflare's IP ranges only
               ▼
    EC2 t4g.small, us-east-2 · k3s
-   Traefik ingress ──► web ×2 (nginx serving the game)
+   Traefik ingress ──► web ×2 (the game and versus matches) ──► Valkey (versus rooms)
 
 player ──► API Gateway ──► intake Lambda ──► SNS ──► SQS ──► Discord Lambda ──► Discord
            (a finished Daily Tide)
@@ -229,8 +229,9 @@ Then open https://pokercrash.com.
 3. It uploads the rendered manifests and `poker-crash-deploy.sh` to
    `s3://poker-crash-deploy-…/releases/<sha>/`, and runs the script on the server
    through SSM.
-4. New pods start before old ones stop, so the site stays up.
-5. It checks `/healthz` through Cloudflare, then writes the SHA to
+4. New pods start before old ones stop, so the site stays up. Versus rooms
+   live in Valkey, so players in a match reconnect to a new pod and carry on.
+5. It checks `/healthz` and the `/ws` websocket through Cloudflare, then writes the SHA to
    `s3://…/current`. If the apply or the check fails, it goes back to the release
    that was live before, and the job still ends as failed.
 

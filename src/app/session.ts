@@ -77,6 +77,8 @@ export function createSession(options: SessionOptions) {
   const stretchAt = (tick: number) => Math.min(STRETCHES - 1, Math.floor((tick * STRETCHES) / state.config.timeLimit));
   /** Swell commands for the next tick; a break names its tile by id. */
   let powers: ({ power: 'slow' | 'crash' } | { power: 'break'; id: number })[] = [];
+  /** Attacks from the other player for the next tick. */
+  let attacks: number[] = [];
   const history: Snapshot[] = [];
 
   const resting = () => state.board.every((tile) => !tile || tile.phase === 'settled');
@@ -154,6 +156,11 @@ export function createSession(options: SessionOptions) {
       }
     },
 
+    /** Versus: the other player has sent frozen tiles. */
+    receive(count: number) {
+      attacks.push(count);
+    },
+
     /** Puts the board back as it was before the last move. */
     undo(): boolean {
       const last = history.pop();
@@ -184,6 +191,8 @@ export function createSession(options: SessionOptions) {
         }
       }
       powers = [];
+      for (const count of attacks) commands.push({ type: 'receive', count });
+      attacks = [];
       blocked = null;
       if (slide && (!restOnly || resting())) {
         const next = advanceSlide(state, slide);

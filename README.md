@@ -17,6 +17,7 @@ offline after the first visit and can be installed.
 | Daily Tide | Three minutes on tiles everyone gets that day, numbered from #1 on 26 December 2026. The first finished run counts; later ones are practice. An unfinished run is kept and resumed. A calendar shows past days; a missed one can be played late, which does not mend a streak. From #5 (30 December) the tide is gentler, and after six seconds without a hand a swap that makes one lights up |
 | Puzzles | 42 boards in five groups (Shore, Reef, Deep, Trench, and Harbor in its own night setting) with a move limit, undo, reset and hint. Solved puzzles, the first of each group and the next three unsolved are open. Moves are taken one at a time from a resting board |
 | Daily Puzzle | One small board a day, at the head of the puzzles, with a par of three or four moves. Every move counts until it is solved, resets included, and the result shares as a square per move |
+| Versus | Two players, each on their own screen, joined by a four-letter room code or an invite link. Big hands, combos and chains drop frozen tiles on the other board; yours cancel theirs first. Both are dealt the same rising rows, nobody can pause, and the last one above the tide wins |
 | Learn | Eight short lessons with Pim, with skip and back. A first visit starts with the focus here |
 
 The day changes at local midnight. Sprint and Endless also deal rows that depend
@@ -66,8 +67,24 @@ the day's tiles. A Sprint or Endless text ends in a challenge link, the address
 the game is served from plus `?c=1-<mode>-<seed>-<score>`, such as
 `?c=1-sprint-4242-18450`. Opening it offers the same tiles and the score to beat.
 
-It is all on the honor system: there is no server, nothing is verified, and the
-score to beat is whatever the link says.
+It is all on the honor system: nothing is verified, and the score to beat is
+whatever the link says.
+
+## Versus
+
+Each player's board runs on their own device. The game's server
+(`services/server`) pairs two players by room code over a websocket, passes
+attacks and board pictures between them and says who won; it trusts what the
+games tell it. With `VALKEY_URL` set, rooms are kept in Valkey, so any copy of
+the server can serve either player and a restart of one loses no match; without
+it they are held in memory. A dropped connection has 15 seconds to come back,
+and a game that sends nothing for 12 seconds (a hidden tab) loses.
+
+A match sends frozen tiles: two for four of a kind, four for five, one for a
+four-card flush and three for five, three for a full house, five for a straight,
+twelve for a royal flush, two for each extra hand at once and two more for each
+link of a chain, at most 18. A lone three of a kind sends nothing. They drop
+after two and a half seconds and thaw when a hand clears beside them.
 
 ## Posting to Discord
 
@@ -83,6 +100,7 @@ Needs Node 22.12 or newer.
 ```sh
 npm ci
 npm run dev        # development server
+npm run build:server && PORT=8081 npm start   # for versus, beside it
 npm test           # Vitest, including fast-check property tests
 npm run typecheck
 npm run build      # typecheck, then a production build in dist/
@@ -121,13 +139,16 @@ and only start sound after a key press or click.
 `npm run build` writes a self-contained site to `dist/`. Copy it to any static
 host, at the root or in a folder such as `/poker-crash/`: all paths are
 relative. Offline play and installing need HTTPS (or `localhost`). The build
+Versus needs the server in `services/server` answering websockets at `ws`
+beside the page; everything else works without it. The build
 writes `sw.js`, which keeps the built files; a new version is downloaded in the
 background and takes over once every tab of the old one has been closed. Serve
 `sw.js` and `index.html` without long-lived HTTP caching.
 
 ## Hosting with Docker
 
-`compose.yaml` builds the site and serves it with nginx on port 8080:
+`compose.yaml` builds one image holding the game and its server, and runs it on
+port 8080 with a Valkey beside it:
 
 ```sh
 docker compose up -d --build
@@ -151,6 +172,7 @@ To put it on the internet with HTTPS, see
 | `src/render/` | PixiJS board: tile art, layout, tweening between ticks |
 | `src/ui/` | HTML overlay: menus, HUD, styles |
 | `src/app/` | Fixed 60 Hz loop, sessions and replays, saves, unlocks, tutorial judging, offline and wake lock, wiring |
+| `services/` | The server for the site and versus matches, and the Daily Tide score intake |
 | `tools/` | Puzzle generator and the service worker build plugin |
 | `terraform/bootstrap/` | One-time Terraform for the state bucket |
 | `terraform/aws/` | Terraform for the EC2 server, ECR and Cloudflare |

@@ -1,4 +1,5 @@
-# nginx serving the built game. Rollouts add one new pod before removing an old one.
+# The built game and versus matches, from one server. Either pod can serve either player, as rooms live in Valkey.
+# Rollouts add one new pod before removing an old one.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -26,14 +27,17 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
-        runAsUser: 101 # the nginx user in nginx-unprivileged
-        runAsGroup: 101
+        runAsUser: 1000 # the node user
+        runAsGroup: 1000
       containers:
         - name: web
           image: poker-crash
           ports:
             - name: http
               containerPort: 8080
+          env:
+            - name: VALKEY_URL
+              value: redis://valkey:6379/0
           readinessProbe:
             httpGet:
               path: /healthz
@@ -47,27 +51,21 @@ spec:
             periodSeconds: 10
             failureThreshold: 3
           lifecycle:
-            # Let Traefik notice the pod is going before nginx stops accepting connections.
+            # Let Traefik notice the pod is going before the server stops accepting connections.
             preStop:
               sleep:
                 seconds: 5
           resources:
             requests:
               cpu: 25m
-              memory: 16Mi
+              memory: 40Mi
             limits:
-              memory: 64Mi
+              memory: 128Mi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-          volumeMounts:
-            - name: tmp
-              mountPath: /tmp
-      volumes:
-        - name: tmp
-          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
