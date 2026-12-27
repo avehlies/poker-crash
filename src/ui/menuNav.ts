@@ -30,8 +30,9 @@ export function gridFocus(boxes: readonly Box[], current: number, dir: Direction
     .filter((i) => (down ? cy(boxes[i]!) > from.y + from.height : cy(boxes[i]!) < from.y));
   const pool = beyond.length > 0 ? beyond : boxes.map((_, i) => i).filter((i) => Math.abs(cy(boxes[i]!) - cy(from)) > from.height / 2);
   if (pool.length === 0) return nextFocus(current, boxes.length, dir);
-  // Going on: the nearest row. Wrapping: the row at the other end.
-  const sign = (beyond.length > 0) === down ? 1 : -1;
+  // Going on: the nearest row that way. Wrapping: the row at the other end. Both are the
+  // topmost of the pool going down, and the lowest going up.
+  const sign = down ? 1 : -1;
   const row = Math.min(...pool.map((i) => sign * cy(boxes[i]!)));
   return pool
     .filter((i) => sign * cy(boxes[i]!) - row < from.height / 2)

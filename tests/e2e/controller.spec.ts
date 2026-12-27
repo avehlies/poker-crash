@@ -7,8 +7,9 @@ test('controller only: settings, puzzle 1, Swell, pause and game over', async ({
   await addPad(page);
   await open(page);
 
-  // Settings, with a slider, from the title grid.
-  await press(page, 'down');
+  // Settings, with a slider, from the title grid: up from the lead button wraps to the bottom row.
+  await press(page, 'up');
+  await press(page, 'right');
   await expect(page.getByRole('button', { name: 'Settings' })).toBeFocused();
   await press(page, 'a');
   await expect(page.getByRole('slider', { name: 'Music volume' })).toBeFocused();
@@ -18,7 +19,6 @@ test('controller only: settings, puzzle 1, Swell, pause and game over', async ({
   expect(await screen(page)).toBe('title');
 
   await press(page, 'up');
-  await press(page, 'left');
   await expect(page.getByRole('button', { name: 'Puzzles' })).toBeFocused();
   await press(page, 'a');
   expect(await screen(page)).toBe('puzzles');

@@ -5,7 +5,7 @@ test('each mode starts, and the keyboard plays', async ({ page }) => {
   const errors = watchErrors(page);
   await open(page);
   // First ever launch points at the tutorial.
-  await expect(page.getByRole('button', { name: 'Learn' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Learn to play' })).toBeFocused();
   for (const [name, mode] of [['Endless', 'endless'], ['Sprint (3 min)', 'sprint'], ['Learn', 'tutorial']] as const) {
     await page.getByRole('button', { name }).click();
     expect(await screen(page)).toBe('playing');

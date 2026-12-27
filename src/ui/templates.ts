@@ -98,7 +98,7 @@ export const PAGE = `
      <div class="menu">
        ${button('daily', '<span id="daily-name">Daily Tide</span><small id="daily-line"></small>', ' class="lead"')}
        ${button('endless', 'Endless')}${button('sprint', 'Sprint (3 min)')}
-       ${button('puzzles', 'Puzzles')}${button('learn', 'Learn')}
+       ${button('puzzles', 'Puzzles')}${button('learn', '<span id="learn-name">Learn</span><small id="learn-line" hidden>Eight short steps, no timer</small>', ' id="learn"')}
        ${button('howto', 'How to play')}${button('settings', 'Settings')}
      </div>
      <p class="best-line"></p>`,
