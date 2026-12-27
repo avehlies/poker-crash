@@ -120,8 +120,15 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
   const scenery = new Container();
   const world = new Container();
   const backdrop = new Sprite(Texture.EMPTY);
-  const dangerTint = new Sprite(dangerTexture());
-  dangerTint.tint = SEA.danger;
+  // One warning light per column, so the eye goes to the stacks that are about to reach the top.
+  const dangerArt = dangerTexture();
+  const warnings = new Container();
+  const columnWarnings = Array.from({ length: columns }, () => {
+    const sprite = new Sprite(dangerArt);
+    sprite.tint = SEA.danger;
+    warnings.addChild(sprite);
+    return sprite;
+  });
   const effects = createEffects();
   const tileLayer = new Container();
   tileLayer.sortableChildren = true;
@@ -156,7 +163,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
   const labelLayer = new Container();
   const boardMask = new Graphics();
   const masked = new Container();
-  masked.addChild(dangerTint, tileLayer, water, crashBack, crashFront, glowLayer, effects.layer, effects.lightLayer);
+  masked.addChild(warnings, tileLayer, water, crashBack, crashFront, glowLayer, effects.layer, effects.lightLayer);
   masked.mask = boardMask;
   world.addChild(backdrop, boardMask, masked, cursorSprite, meter, labelLayer);
   app.stage.addChild(scenery, world);
@@ -313,8 +320,10 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     crashBack.visible = crashFront.visible = false;
     cursorSprite.texture = cursorTexture(cell, resolution);
 
-    dangerTint.position.set(x - INSET, y - INSET);
-    dangerTint.setSize(width + INSET * 2, cell * 3.2);
+    columnWarnings.forEach((sprite, col) => {
+      sprite.position.set(x + col * cell, y - INSET);
+      sprite.setSize(cell, cell * 4.5);
+    });
   }
 
   /** Fits the canvas to the window and the board to the host; cheap to call every frame. True if anything changed. */
@@ -733,6 +742,14 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       // The diagonal the glint has reached; off the board for most of the time.
       const glintAt = reduced || plainTiles || glintClock > GLINT_MS ? -9 : (glintClock / GLINT_MS) * (columns + rows + 4) - 2;
 
+      // How near each column is to the top: 0 is clear of the last three rows, 3 is in the top one.
+      const nearTop = columnWarnings.map((_, col) => {
+        for (let row = rows - 1; row >= rows - 3; row--) {
+          if (state.board[row * columns + col]) return row - (rows - 4);
+        }
+        return 0;
+      });
+
       for (let i = 0; i < state.board.length; i++) {
         const tile = state.board[i];
         if (!tile || !motion.position(tile.id, alpha, position)) continue;
@@ -797,10 +814,19 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
             py += (cell * (1 - sy)) / 2;
           }
         }
+        // A stack near the top fidgets, more the nearer it is.
+        const near = nearTop[i % columns] ?? 0;
+        if (near > 0 && tile.phase === 'settled' && !reduced) {
+          py -= Math.abs(Math.sin(time / (150 - near * 25) + (i % columns))) * cell * 0.03 * near;
+        }
         sprite.position.set(px, py);
         sprite.setSize(cell * sx, cell * sy);
         sprite.alpha = opacity;
-        sprite.tint = 0xffffff;
+        // The stack that is in the top row, and about to lose the game, flushes red.
+        sprite.tint =
+          near === 3 && state.danger !== null && tile.phase !== 'lock'
+            ? mix(0xffffff, 0xff7a66, reduced ? 0.6 : 0.45 + 0.45 * Math.sin(time / 140))
+            : 0xffffff;
         // Lifted tiles pass over their neighbors.
         sprite.zIndex = tile.phase === 'lock' || tile.phase === 'move' ? 1 : 0;
         sprite.visible = true;
@@ -845,12 +871,14 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
         label.box.alpha = Math.min(1, label.ticks / 6);
       }
 
-      const high = state.board.slice(-state.config.columns * 3).some(Boolean);
       const danger = state.danger !== null;
-      dangerTint.visible = high || danger;
       // A slow swell of light, about once a second.
       const pulse = reduced ? 0.5 : 0.5 + 0.5 * Math.sin((time / 1000) * Math.PI * 2 * 1.1);
-      dangerTint.alpha = danger ? 0.5 + 0.35 * pulse : 0.3;
+      columnWarnings.forEach((sprite, col) => {
+        const near = nearTop[col] ?? 0;
+        sprite.visible = near > 0;
+        sprite.alpha = danger && near === 3 ? 0.75 + 0.25 * pulse : 0.35 + 0.2 * near;
+      });
       meter.visible = state.danger !== null;
       if (state.danger !== null) {
         const long = Math.max(8, width * (state.danger / dangerTicks));
