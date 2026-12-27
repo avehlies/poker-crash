@@ -605,6 +605,14 @@ input:focus { outline: 4px solid var(--warm); outline-offset: 2px; border-radius
 #app[data-device='keyboard'] .controls-table td:nth-child(3), #app[data-device='gamepad'] .controls-table td:nth-child(4) { display: table-cell; }
 /* The way out is always in reach. */
 .panel[data-screen='howto'] > [data-action='back'], .panel[data-screen='puzzles'] > [data-action='back'] { position: sticky; bottom: 0; z-index: 1; }
+/* Nothing shows through the panel's padding under a pinned Back button. */
+.panel:is([data-screen='howto'], [data-screen='puzzles'], [data-screen='records']) > [data-action='back']::after {
+  content: '';
+  position: absolute;
+  inset: calc(100% + 2px) -2px auto;
+  height: 18px;
+  background: #06222f;
+}
 /* Focus moving down the grid scrolls far enough to clear it. */
 .panel[data-screen='puzzles'] { scroll-padding-bottom: 70px; }
 @media (min-width: 760px) {
