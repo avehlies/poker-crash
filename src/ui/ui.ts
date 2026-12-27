@@ -32,6 +32,14 @@ export interface MenuItem {
   disabled?: boolean;
 }
 
+/** The tile a lesson asks for: its cell in board pixels, and which way to slide it (0 to just mark it). */
+export interface Guide {
+  x: number;
+  y: number;
+  size: number;
+  dir: -1 | 0 | 1;
+}
+
 export interface Results {
   title: string;
   mood: PimMood;
@@ -348,6 +356,19 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       if (text !== null && banner.textContent !== text) banner.textContent = text;
     },
 
+    /** Marks the tile to move in a lesson. Cheap to call every frame. */
+    guide(at: Guide | null) {
+      const key = at ? `${at.x},${at.y},${at.size},${at.dir}` : '';
+      if (texts.get('#guide') === key) return;
+      texts.set('#guide', key);
+      const element = find('#guide');
+      element.hidden = !at;
+      if (!at) return;
+      element.style.translate = `${at.x}px ${at.y}px`;
+      element.style.setProperty('--cell', `${at.size}px`);
+      element.dataset.dir = String(at.dir);
+    },
+
     note(id: 'rotate' | 'soundhint', visible: boolean) {
       const element = find(`#${id}`);
       if (element.hidden === visible) element.hidden = !visible;
@@ -479,6 +500,7 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       label('highContrast', `High contrast: ${onOff(settings.highContrast)}`);
       label('hand', `Buttons: ${settings.hand}-handed`);
       label('vibration', `Vibration: ${onOff(settings.vibration)}`);
+      label('graphics', `Graphics: ${settings.graphics === 'saver' ? 'battery saver' : settings.graphics}`);
       find('[data-action="fullscreen"]').hidden = !fullscreen;
       root.dataset.hand = settings.hand;
       root.toggleAttribute('data-still', settings.reducedMotion === 'on');

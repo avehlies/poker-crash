@@ -1064,6 +1064,40 @@ export function themeName(name: string): ThemeName {
   return THEMES.find((t) => t.replace('-', '') === key) ?? 'low-tide';
 }
 
+/**
+ * The first and one past the last row of a canvas with anything painted on it,
+ * found on a narrow copy so that little has to be read back. Every row is
+ * transparent pixels the graphics chip would otherwise blend on every frame.
+ */
+function paintedRows(canvas: HTMLCanvasElement): [number, number] {
+  const probe = document.createElement('canvas');
+  probe.width = Math.min(64, canvas.width);
+  probe.height = canvas.height;
+  const ctx = probe.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return [0, canvas.height];
+  ctx.drawImage(canvas, 0, 0, probe.width, probe.height);
+  const { data } = ctx.getImageData(0, 0, probe.width, probe.height);
+  let first = 0;
+  let last = data.length - 1;
+  // Every fourth byte is an alpha.
+  while (first < data.length && !data[first + 3]) first += 4;
+  while (last > first && !data[last]) last -= 4;
+  if (first >= data.length) return [0, 1];
+  const stride = probe.width * 4;
+  return [Math.floor(first / stride), Math.floor(last / stride) + 1];
+}
+
+/** The canvas cut down to its painted rows, and how many were cut from the top. */
+function trim(canvas: HTMLCanvasElement): [HTMLCanvasElement, number] {
+  const [first, end] = paintedRows(canvas);
+  if (first === 0 && end === canvas.height) return [canvas, 0];
+  const cut = document.createElement('canvas');
+  cut.width = canvas.width;
+  cut.height = end - first;
+  cut.getContext('2d')?.drawImage(canvas, 0, -first);
+  return [cut, first];
+}
+
 export function paintTheme(name: ThemeName, width: number, height: number, scale: number): Layer[] {
   return SPECS[name]().map((spec) => {
     const y = Math.floor(spec.top * height);
@@ -1076,7 +1110,8 @@ export function paintTheme(name: ThemeName, width: number, height: number, scale
       ctx.setTransform(scale, 0, 0, scale, PAD * scale, -y * scale);
       spec.paint(ctx, width, height);
     }
-    return { canvas, y, drift: spec.drift ?? 0, period: spec.period ?? 1, bob: spec.bob ?? 0 };
+    const [painted, cut] = trim(canvas);
+    return { canvas: painted, y: y + cut / scale, drift: spec.drift ?? 0, period: spec.period ?? 1, bob: spec.bob ?? 0 };
   });
 }
 
@@ -1106,4 +1141,17 @@ export function paintVeil(width: number, height: number): HTMLCanvasElement {
   ctx.fillStyle = corner;
   ctx.fillRect(-1, -1, 2, 2);
   return canvas;
+}
+
+/** The layers and the veil as one picture, at rest. */
+export function flatten(layers: readonly Layer[], width: number, height: number, scale: number): Layer {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil((width + PAD * 2) * scale);
+  canvas.height = Math.ceil((height + PAD) * scale);
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    for (const layer of layers) ctx.drawImage(layer.canvas, 0, Math.round(layer.y * scale));
+    ctx.drawImage(paintVeil(width, height), PAD * scale, 0, width * scale, height * scale);
+  }
+  return { canvas, y: 0, drift: 0, period: 1, bob: 0 };
 }

@@ -61,7 +61,7 @@ describe('slides', () => {
     slide = nudge(state, slide, id, 1);
     expect(slide).toEqual({ id, target: 2 });
     at(state, 1, 0)!.phase = 'lock';
-    expect(advanceSlide(state, slide!)).toEqual({ command: null, done: true });
+    expect(advanceSlide(state, slide!)).toEqual({ command: null, done: true, blocked: 1 });
   });
 });
 

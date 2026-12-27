@@ -70,7 +70,7 @@ export const PAGE = `
     <div class="coach-pim"><div class="pim-slot"></div><p class="pim-line" aria-live="polite"></p></div>
   </section>
 </header>
-<div class="board" id="board" aria-label="Game board"><p id="banner" role="status" hidden></p></div>
+<div class="board" id="board" aria-label="Game board"><div id="guide" aria-hidden="true" hidden><i></i><b></b></div><p id="banner" role="status" hidden></p></div>
 <div class="controls">
   <div class="swell-meter" role="meter" aria-label="Swell" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="0">
     <span class="swell-fill"></span>
@@ -124,8 +124,8 @@ export const PAGE = `
      <div class="menu">
        ${button('toggle-muted', '')}${button('toggle-reducedMotion', '')}
        ${button('toggle-highContrast', '')}${button('toggle-hand', '')}
-       ${button('toggle-vibration', '')}${button('fullscreen', 'Fullscreen')}
-       ${button('reset-progress', 'Reset progress')}${button('back', 'Back')}
+       ${button('toggle-vibration', '')}${button('toggle-graphics', '')}
+       ${button('fullscreen', 'Fullscreen')}${button('reset-progress', 'Reset progress')}${button('back', 'Back')}
      </div>`,
   )}
   ${panel(

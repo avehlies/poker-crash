@@ -23,7 +23,10 @@ The day changes at local midnight. Sprint and Endless also deal rows that depend
 only on the seed.
 
 Settings hold music and effects volume, mute, reduced motion, high-contrast
-tiles, left- or right-handed buttons, vibration, fullscreen and reset progress.
+tiles, left- or right-handed buttons, vibration, graphics, fullscreen and reset
+progress. Graphics on auto holds the scenery still, then lowers the resolution,
+if play cannot keep up with the display; full never does; battery saver does
+both at once and draws 30 frames a second.
 They are kept with best scores, daily results and progress in `localStorage`.
 
 ## Looks

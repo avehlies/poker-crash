@@ -13,6 +13,7 @@ test('the tutorial can be finished with a controller only', async ({ page }) => 
   for (const [index, lesson] of TUTORIAL.entries()) {
     expect((await tutorial()).index, lesson.id).toBe(index);
     await expect(page.locator('#coach-title')).toContainText(lesson.title);
+    await expect(page.locator('#guide')).toBeVisible();
     if (lesson.swellTarget) {
       await expect(page.locator('#coach-text')).toContainText('press Y');
       // Sliding is off on this step.

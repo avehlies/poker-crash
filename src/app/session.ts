@@ -68,6 +68,8 @@ export function createSession(options: SessionOptions) {
   let follow = false;
   /** A raise finishes the row it started, so that a tap brings one whole row. */
   let raising = false;
+  /** A move the last tick had to refuse. */
+  let blocked: { id: number; dir: -1 | 1 } | null = null;
   let bestChain = options.bestChain ?? 1;
   let bestHand = options.bestHand ?? null;
   /** Points scored in each stretch of the time limit. */
@@ -98,6 +100,10 @@ export function createSession(options: SessionOptions) {
     /** The stretches survived: all of them, unless the tide won. */
     get survived() {
       return stretches.slice(0, state.finished === 'tide' ? stretchAt(state.tick - 1) : STRETCHES);
+    },
+    /** The move refused on the last tick, if any. */
+    get blocked() {
+      return blocked;
     },
     get canUndo() {
       return history.length > 0;
@@ -178,9 +184,11 @@ export function createSession(options: SessionOptions) {
         }
       }
       powers = [];
+      blocked = null;
       if (slide && (!restOnly || resting())) {
         const next = advanceSlide(state, slide);
         if (next.command) commands.push(next.command);
+        if (next.blocked) blocked = { id: slide.id, dir: next.blocked };
         if (next.done) {
           slide = null;
           follow = false;

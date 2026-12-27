@@ -21,6 +21,7 @@ import { DAILY_PREFIX, dailyPuzzle, puzzleDayLine, puzzleShareText, type PuzzleD
 import { BEST_HANDS } from './bestHand';
 import { newSeed } from './platform';
 import { nextPuzzle, unlockedPuzzles } from './puzzles';
+import { createQuality, GRAPHICS, SAVER_DRAW_MS } from './quality';
 import { canFullscreen, createWakeLock, toggleFullscreen } from './pwa';
 import { clearRun, clearRuns, defaultProgress, loadRun, loadSave, saveRun, writeSave, type Progress } from './save';
 import { scoreSubmission } from './scoreMessage';
@@ -44,6 +45,11 @@ const BANNER_TICKS = 180;
 const RESULTS_GUARD_MS = 600;
 /** Behind a menu only the slow backdrop moves, so draw less often and save power. */
 const MENU_DRAW_MS = 80;
+/**
+ * Draws are at least this far apart, which halves the work on 120 Hz screens
+ * and leaves 60 to 90 Hz ones alone.
+ */
+const PLAY_DRAW_MS = 10;
 /** With `?debug`, `&draw=60000` spaces out all drawing, for machines with no GPU. */
 const debugParams = new URLSearchParams(location.search);
 const DEBUG_DRAW_MS = debugParams.has('debug') ? Number(debugParams.get('draw')) || 0 : 0;
@@ -70,6 +76,7 @@ export async function startApp(root: HTMLElement) {
   const audio = createAudio();
   const wakeLock = createWakeLock();
   const accumulator = createAccumulator();
+  const quality = createQuality();
 
   let screen: Screen = 'title';
   let device: Device = 'keyboard';
@@ -159,6 +166,8 @@ export async function startApp(root: HTMLElement) {
     scene.setReducedMotion(s.reducedMotion === 'system' ? null : s.reducedMotion === 'on');
     scene.setHighContrast(s.highContrast);
     applyLooks();
+    quality.choose(s.graphics);
+    scene.setQuality(quality.tier);
     ui.settings(s, canFullscreen());
     writeSave(save);
   }
@@ -734,6 +743,7 @@ export async function startApp(root: HTMLElement) {
       if (name === 'toggle-muted') settings.muted = !settings.muted;
       else if (name === 'toggle-highContrast') settings.highContrast = !settings.highContrast;
       else if (name === 'toggle-vibration') settings.vibration = !settings.vibration;
+      else if (name === 'toggle-graphics') settings.graphics = GRAPHICS[(GRAPHICS.indexOf(settings.graphics) + 1) % GRAPHICS.length]!;
       else if (name === 'toggle-hand') settings.hand = settings.hand === 'right' ? 'left' : 'right';
       else {
         const next = { system: 'on', on: 'off', off: 'system' } as const;
@@ -891,6 +901,10 @@ export async function startApp(root: HTMLElement) {
       }
     }
     scene.sync(state, events);
+    if (session.blocked) {
+      scene.bump(session.blocked.id, session.blocked.dir);
+      audio.play('blocked');
+    }
     audio.handleEvents(events);
     react(events);
     if (challenge && !passed && state.score > challenge.score) {
@@ -904,7 +918,9 @@ export async function startApp(root: HTMLElement) {
     if (rotateTicks > 0) rotateTicks--;
     let highest = state.board.length - 1;
     while (highest >= 0 && !state.board[highest]) highest--;
-    audio.setIntensity(tide() ? (Math.floor(highest / state.config.columns) + 1) / state.config.rows : 0);
+    const height = tide() ? (Math.floor(highest / state.config.columns) + 1) / state.config.rows : 0;
+    // A chain brings in more of the band, short of the level that means danger.
+    audio.setIntensity(Math.max(height, Math.min(0.95, height + (state.chain - 1) * 0.25)));
     updateHud();
     for (const event of events) {
       if (event.type === 'gameOver') (mode === 'daily' ? finishDaily : finishRun)(false);
@@ -1019,13 +1035,34 @@ export async function startApp(root: HTMLElement) {
 
   // Loop ---------------------------------------------------------------------
 
+  /** Points at the lesson's tile until the player has acted on the step. */
+  function guide() {
+    if (screen !== 'playing' || mode !== 'tutorial' || tutorial.verdict !== 'playing') return ui.guide(null);
+    const { state } = session;
+    const step = TUTORIAL[tutorial.index]!;
+    const move = step.solution[0];
+    const at = step.swellTarget ?? move;
+    if (!at || state.moves > 0 || state.broken > 0) return ui.guide(null);
+    const g = scene.geometry(1);
+    ui.guide({
+      x: Math.round(g.x + at.col * g.cell),
+      y: Math.round(g.waterline - (at.row + 1 + g.offset) * g.cell),
+      size: g.cell,
+      dir: step.swellTarget ? 0 : move!.dir,
+    });
+  }
+
   const phoneOnItsSide = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 520px)');
   let last = performance.now();
   let drawnAt = -Infinity;
   let drawnScreen: Screen | null = null;
+  /** The last frame drew nothing, so this one's timing shows the display's own pace. */
+  let rested = false;
   function frame(now: number) {
     const elapsed = now - last;
     last = now;
+    if (rested) quality.idle(elapsed);
+    rested = true;
     pollGamepads(now);
     if (screen === 'playing' && !loopPaused) {
       for (let n = accumulator.advance(elapsed); n > 0 && screen === 'playing'; n--) tick();
@@ -1036,8 +1073,13 @@ export async function startApp(root: HTMLElement) {
     requestAnimationFrame(frame);
     // A new screen or size is drawn at once.
     const resized = scene.resize();
-    const wait = Math.max(playing ? 0 : MENU_DRAW_MS, DEBUG_DRAW_MS);
+    guide();
+    const playDraw = save.settings.graphics === 'saver' ? SAVER_DRAW_MS : PLAY_DRAW_MS;
+    const wait = Math.max(playing ? playDraw : MENU_DRAW_MS, DEBUG_DRAW_MS);
     if (!resized && screen === drawnScreen && now - drawnAt < wait) return;
+    rested = false;
+    if (!playing || resized || screen !== drawnScreen) quality.interrupt();
+    else if (!DEBUG_DRAW_MS && quality.drawn(now - drawnAt)) scene.setQuality(quality.tier);
     drawnAt = now;
     drawnScreen = screen;
     // Under a finger the cursor only marks the tile being dragged, or the one to break.
