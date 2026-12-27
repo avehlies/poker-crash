@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dailyPuzzle, puzzleDayLine, puzzleShareText, SPARE_MOVES } from '../src/app/dailyPuzzle';
+import { dailyPuzzle, puzzleDayLine, puzzleShareText, puzzleStreak, SPARE_MOVES } from '../src/app/dailyPuzzle';
 import { createSession } from '../src/app/session';
 import { createConfig, parseLayout } from '../src/core';
 import { DAILY_PUZZLES } from '../src/levels/dailyPuzzles';
@@ -36,5 +36,14 @@ describe('daily puzzles', () => {
     );
     expect(puzzleDayLine(undefined, 3)).toBe('New today · par 3');
     expect(puzzleDayLine({ moves: 1, solved: false, hint: false }, 3)).toBe('1 move so far · par 3');
+  });
+});
+
+describe('daily puzzle streak', () => {
+  it('counts solved days in a row', () => {
+    const day = (solved: boolean) => ({ moves: 3, solved, hint: false });
+    const days = { 1: day(true), 3: day(true), 4: day(true), 5: day(false) };
+    expect([4, 5, 3, 1].map((d) => puzzleStreak(days, d))).toEqual([2, 0, 1, 1]);
+    expect(puzzleShareText(4, day(true), 3, 2)).toContain('3 moves · par 3 · 2-day streak');
   });
 });

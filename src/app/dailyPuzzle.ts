@@ -42,14 +42,21 @@ export function dailyPuzzle(day: number): { puzzle: Puzzle; par: number } {
 const moveCount = (n: number) => `${n} ${n === 1 ? 'move' : 'moves'}`;
 
 /** A square for each move, the ones over par in another color. */
-export function puzzleShareText(day: number, { moves, hint }: PuzzleDay, par: number): string {
+export function puzzleShareText(day: number, { moves, hint }: PuzzleDay, par: number, streak = 0): string {
   const squares = '🟦'.repeat(Math.min(moves, par)) + '🟨'.repeat(Math.max(0, Math.min(moves, 12) - par));
   return [
     `Poker Crash 🧩 Daily Puzzle #${day}`,
     `${squares}${moves > 12 ? '…' : ''}`,
-    `${moveCount(moves)} · par ${par}${hint ? ' · with a hint' : ''}`,
+    `${moveCount(moves)} · par ${par}${hint ? ' · with a hint' : ''}${streak >= 2 ? ` · ${streak}-day streak` : ''}`,
     `Can you beat it? ${SITE_URL}`,
   ].join('\n');
+}
+
+/** Days in a row, up to and including `day`, whose puzzle was solved. */
+export function puzzleStreak(days: Record<string, PuzzleDay>, day: number): number {
+  let length = 0;
+  while (days[day - length]?.solved) length++;
+  return length;
 }
 
 /** The line under the day's button. */
