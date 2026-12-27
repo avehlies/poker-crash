@@ -43,6 +43,11 @@ const BANNER_TICKS = 180;
 const RESULTS_GUARD_MS = 600;
 /** Behind a menu only the slow backdrop moves, so draw less often and save power. */
 const MENU_DRAW_MS = 80;
+/**
+ * Draws are at least this far apart, which halves the work on 120 Hz screens
+ * and leaves 60 to 90 Hz ones alone.
+ */
+const PLAY_DRAW_MS = 10;
 /** With `?debug`, `&draw=60000` spaces out all drawing, for machines with no GPU. */
 const debugParams = new URLSearchParams(location.search);
 const DEBUG_DRAW_MS = debugParams.has('debug') ? Number(debugParams.get('draw')) || 0 : 0;
@@ -967,7 +972,7 @@ export async function startApp(root: HTMLElement) {
     requestAnimationFrame(frame);
     // A new screen or size is drawn at once.
     const resized = scene.resize();
-    const wait = Math.max(playing ? 0 : MENU_DRAW_MS, DEBUG_DRAW_MS);
+    const wait = Math.max(playing ? PLAY_DRAW_MS : MENU_DRAW_MS, DEBUG_DRAW_MS);
     if (!resized && screen === drawnScreen && now - drawnAt < wait) return;
     drawnAt = now;
     drawnScreen = screen;
