@@ -16,6 +16,8 @@ export function serviceWorker(): Plugin {
       const hash = createHash('sha256');
       const files: string[] = [];
       for (const [name, item] of Object.entries(bundle)) {
+        // The game asks for WebGL, so Pixi's other renderers are never loaded.
+        if (/(WebGPU|Canvas)Renderer-/.test(name)) continue;
         files.push(name);
         hash.update(name).update(item.type === 'chunk' ? item.code : item.source);
       }

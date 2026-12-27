@@ -607,6 +607,11 @@ export function createUi(root: HTMLElement, onAction: (name: string) => void, on
       announce.textContent = text;
     },
 
+    /** Spoken by screen readers only. */
+    say(text: string) {
+      announce.textContent = text;
+    },
+
     clearAnnouncement() {
       announce.textContent = '';
     },

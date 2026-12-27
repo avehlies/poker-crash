@@ -22,7 +22,7 @@ import { newSeed } from './platform';
 import { nextPuzzle, unlockedPuzzles } from './puzzles';
 import { createQuality, GRAPHICS, SAVER_DRAW_MS } from './quality';
 import { canFullscreen, createWakeLock, toggleFullscreen } from './pwa';
-import { clearRun, clearRuns, defaultProgress, loadRun, loadSave, saveRun, writeSave, type Progress } from './save';
+import { clearRun, clearRuns, defaultProgress, loadRun, loadSave, SAVE_KEY, saveRun, writeSave, type Progress } from './save';
 import { scoreSubmission } from './scoreMessage';
 import { createSession, type Session } from './session';
 import { formatScore, readChallenge, shareText, withoutChallenge, type Challenge, type Shared } from './share';
@@ -112,7 +112,7 @@ export async function startApp(root: HTMLElement) {
 
   const ui = createUi(root, onUiAction, (name, value) => {
     save.settings[name] = value;
-    applySettings();
+    changeSettings();
     if (name === 'effects') audio.play('menuMove');
   });
   const scene = await createScene(ui.board, 6, 12);
@@ -166,6 +166,10 @@ export async function startApp(root: HTMLElement) {
     quality.choose(s.graphics);
     scene.setQuality(quality.tier);
     ui.settings(s, canFullscreen());
+  }
+
+  function changeSettings() {
+    applySettings();
     writeSave(save);
   }
 
@@ -654,7 +658,7 @@ export async function startApp(root: HTMLElement) {
       const id = name.slice(name.indexOf('-') + 1);
       if (name.startsWith('glass-')) settings.glass = GLASS_LOOKS.find((l) => l.id === id)!.id;
       else settings.outfit = OUTFIT_LOOKS.find((l) => l.id === id)!.id;
-      applySettings();
+      changeSettings();
       showLooks();
       ui.focus(name);
     } else if (name === 'puzzles') {
@@ -692,7 +696,7 @@ export async function startApp(root: HTMLElement) {
         const next = { system: 'on', on: 'off', off: 'system' } as const;
         settings.reducedMotion = next[settings.reducedMotion];
       }
-      applySettings();
+      changeSettings();
     }
   }
 
@@ -792,9 +796,13 @@ export async function startApp(root: HTMLElement) {
       } else if (event.type === 'broken' || event.type === 'crashed') buzz(30);
       else if (event.type === 'dangerStarted') {
         ui.setPim('worried');
+        ui.say('Danger: the tide is at the top. Clear the top row.');
         pimTicks = 0;
         buzz(40);
-      } else if (event.type === 'dangerEnded') ui.setPim('idle');
+      } else if (event.type === 'dangerEnded') {
+        ui.setPim('idle');
+        ui.say('The top row is clear.');
+      }
       else if (event.type === 'gameOver') buzz(80);
       else if (event.type === 'levelUp' && mode === 'endless') {
         const next = themeForLevel(event.level);
@@ -966,6 +974,17 @@ export async function startApp(root: HTMLElement) {
   window.addEventListener('blur', () => {
     releaseHolds();
     pause();
+  });
+
+  // Another tab, or the installed app beside the browser, saved something. Take it up,
+  // or the next save here would undo it and offer a finished Daily Tide again.
+  window.addEventListener('storage', (event) => {
+    if (event.key !== SAVE_KEY) return;
+    Object.assign(save, loadSave().save);
+    applySettings();
+    refreshMenus();
+    if (screen === 'title') refreshDailyButton();
+    else if (screen === 'daily') renderDaily();
   });
 
   // Loop ---------------------------------------------------------------------

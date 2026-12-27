@@ -2,6 +2,7 @@
   "name": "Poker Crash",
   "short_name": "Poker Crash",
   "description": "Slide sea-glass tiles into poker hands before the tide reaches the top.",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

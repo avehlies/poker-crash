@@ -121,6 +121,11 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
   app.canvas.style.pointerEvents = 'none';
   app.canvas.style.zIndex = '-1';
   host.append(app.canvas);
+  // A phone may take the graphics context away while the game is in the background. When it comes back
+  // some pictures stay black unless they are made again, which the next resize() does.
+  app.canvas.addEventListener('webglcontextrestored', () => {
+    app.renderer.resetState();
+  });
 
   const scenery = new Container();
   const world = new Container();
