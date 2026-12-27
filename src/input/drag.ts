@@ -20,6 +20,22 @@ export function cellAt(geometry: BoardGeometry, x: number, y: number, columns: n
   return { col, row };
 }
 
+/** How far above a tile, in cells, a press still takes hold of it. */
+const REACH = 0.35;
+
+/**
+ * The cell a press means: the one under it, or the tile just below when the
+ * press lands on empty water a little above it, as a fingertip often does.
+ */
+export function pressedCell(state: GameState, geometry: BoardGeometry, x: number, y: number): Position | null {
+  const { columns, rows } = state.config;
+  const filled = (cell: Position | null) => !!cell && !!state.board[cell.row * columns + cell.col];
+  const under = cellAt(geometry, x, y, columns, rows);
+  if (filled(under)) return under;
+  const below = cellAt(geometry, x, y + geometry.cell * REACH, columns, rows);
+  return filled(below) ? below : under;
+}
+
 /** The column under x, clamped so dragging past the edge means the edge. */
 export function columnAt(geometry: BoardGeometry, x: number, columns: number): number {
   return clamp(Math.floor((x - geometry.x) / geometry.cell), columns - 1);
