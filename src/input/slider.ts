@@ -5,6 +5,8 @@ import { clamp } from './cursor';
 export interface Slide {
   id: number;
   target: number;
+  /** A finger or mouse still holds the tile: wait for a blocked way to open. */
+  held?: boolean;
 }
 
 const movesSpent = ({ config, moves }: GameState) =>
@@ -41,7 +43,8 @@ export function advanceSlide(state: GameState, slide: Slide): { command: Command
   if (col === slide.target) return stop;
   const dir = slide.target > col ? 1 : -1;
   const other = state.board[row * state.config.columns + col + dir];
-  if (other?.coat === 'kelp' || other?.phase === 'lock' || other?.phase === 'fall') return stop;
+  if (other?.coat === 'kelp') return stop;
+  if (other?.phase === 'lock' || other?.phase === 'fall') return slide.held ? wait : stop;
   if (other?.phase === 'move') return wait;
   return { command: { type: 'move', col, row, dir }, done: false };
 }

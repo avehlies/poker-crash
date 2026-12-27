@@ -10,6 +10,8 @@ export interface PointerTarget {
   /** A press on a cell; true if it was used up (no drag starts). */
   tap?(col: number, row: number): boolean;
   slideTo(slide: Slide): void;
+  /** The press that may have been dragging has ended. */
+  release?(): void;
 }
 
 /** Drag a tile sideways with a finger or mouse. */
@@ -22,6 +24,7 @@ export function listenPointer(element: HTMLElement, target: PointerTarget) {
   const end = (event: PointerEvent) => {
     if (drag?.pointerId !== event.pointerId) return;
     drag = null;
+    target.release?.();
   };
 
   element.addEventListener('pointerdown', (event) => {
@@ -57,6 +60,7 @@ export function listenPointer(element: HTMLElement, target: PointerTarget) {
     /** Forget a drag in progress, for example when the game pauses. */
     cancel() {
       drag = null;
+      target.release?.();
     },
   };
 }

@@ -66,6 +66,8 @@ export function createSession(options: SessionOptions) {
   let slide: Slide | null = null;
   /** True while the cursor travels with a tile slid by button or key. */
   let follow = false;
+  /** A raise finishes the row it started, so that a tap brings one whole row. */
+  let raising = false;
   let bestChain = options.bestChain ?? 1;
   let bestHand = options.bestHand ?? null;
   /** Points scored in each stretch of the time limit. */
@@ -128,7 +130,12 @@ export function createSession(options: SessionOptions) {
       const found = restOnly ? findTile(state, target.id) : null;
       const next = found ? Math.max(found.col - 1, Math.min(found.col + 1, target.target)) : target.target;
       follow = true;
-      slide = { id: target.id, target: next };
+      slide = { id: target.id, target: next, held: true };
+    },
+
+    /** The pointer let go: a blocked slide no longer waits for its way to open. */
+    release() {
+      if (slide) slide.held = false;
     },
 
     /** Use a Swell power; Break takes the tile at `at`, or under the cursor. */
@@ -151,13 +158,18 @@ export function createSession(options: SessionOptions) {
       replay.ticks = last.ticks;
       slide = null;
       follow = false;
+      raising = false;
       return true;
     },
 
     tick(raiseHeld: boolean): GameEvent[] {
       if (state.over) return [];
       const commands: Command[] = [];
-      if (state.config.tide && raiseHeld !== state.raising) commands.push({ type: 'raise', held: raiseHeld });
+      const over = state.config.mode === 'sprint' && state.tick >= state.config.timeLimit;
+      // A full top row holds the tide, so there is no row left to finish.
+      const full = state.board.slice(-columns).some(Boolean);
+      raising = !over && (raiseHeld || (raising && !full));
+      if (state.config.tide && !over && raising !== state.raising) commands.push({ type: 'raise', held: raising });
       for (const queued of powers) {
         if (queued.power !== 'break') commands.push({ type: queued.power });
         else {
@@ -191,8 +203,14 @@ export function createSession(options: SessionOptions) {
       for (const event of events) {
         // Stay on the same tiles as the stack shifts.
         if (event.type === 'crashed') cursor = { col: cursor.col, row: clamp(cursor.row - event.rows, rows - 1) };
-        else if (event.type === 'rowAdded') cursor = followTide(cursor, rows);
-        else if (event.type === 'matched') bestHand = event.hands.reduce(bestHandOf, bestHand);
+        else if (event.type === 'rowAdded') {
+          cursor = followTide(cursor, rows);
+          raising = false;
+        } else if (event.type === 'matched') {
+          // Stop to let the hand be seen, unless the player is still asking.
+          raising = raiseHeld;
+          bestHand = event.hands.reduce(bestHandOf, bestHand);
+        }
       }
       if (follow && slide) {
         const found = findTile(state, slide.id);

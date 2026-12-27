@@ -842,6 +842,7 @@ export async function startApp(root: HTMLElement) {
     slideTo: (slide) => {
       if (canSlide()) session.slideTo(slide);
     },
+    release: () => session?.release(),
   });
 
   const raiseButton = ui.raiseButton;
