@@ -61,6 +61,7 @@ const DISSOLVE_TICKS = 16;
 const CRASH_MS = 700;
 const SHAKE_MS = 260;
 const SQUASH_MS = 120;
+const BUMP_MS = 220;
 const POP_MS = 190;
 /** A glint crosses the settled stack this often, and takes this long. */
 const GLINT_EVERY_MS = 7000;
@@ -207,6 +208,8 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
 
   /** Time since a tile landed, and its place along the hand it is locked in (0 to 1). */
   const landed = new Map<number, number>();
+  /** Tiles shoving against a way that is shut: which way, and for how long so far. */
+  const bumps = new Map<number, { dir: -1 | 1; age: number }>();
   const order = new Map<number, number>();
   let glintClock = GLINT_MS;
   /** Where the cursor is drawn, in cells; it glides after the real one. */
@@ -666,6 +669,11 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
     resize,
     playEffect,
 
+    /** A move that could not be made: the tile leans that way and springs back. */
+    bump(id: number, dir: -1 | 1) {
+      bumps.set(id, { dir, age: 0 });
+    },
+
     /** 'low-tide' | 'kelp-market' | 'storm-drain' | 'ice-shelf'; unknown names fall back to Low Tide. */
     setTheme(name: string) {
       const next = themeName(name);
@@ -697,6 +705,7 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
       strengths.clear();
       order.clear();
       landed.clear();
+      bumps.clear();
       glide.shown = false;
       glintClock = GLINT_MS;
       slowFade = crashLeft = shakeLeft = flashLeft = 0;
@@ -819,7 +828,18 @@ export async function createScene(host: HTMLElement, columns: number, rows: numb
         if (near > 0 && tile.phase === 'settled' && !reduced) {
           py -= Math.abs(Math.sin(time / (150 - near * 25) + (i % columns))) * cell * 0.03 * near;
         }
-        sprite.position.set(px, py);
+        let shove = 0;
+        const bump = bumps.get(tile.id);
+        if (bump) {
+          bump.age += elapsed;
+          if (bump.age >= BUMP_MS) bumps.delete(tile.id);
+          else {
+            const t = bump.age / BUMP_MS;
+            // Still shown with reduced motion, as a single small lean.
+            shove = bump.dir * cell * (reduced ? 0.06 : 0.16 * Math.abs(Math.sin(t * Math.PI * 2)) * (1 - t * 0.6));
+          }
+        }
+        sprite.position.set(px + shove, py);
         sprite.setSize(cell * sx, cell * sy);
         sprite.alpha = opacity;
         // The stack that is in the top row, and about to lose the game, flushes red.
