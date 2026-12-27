@@ -7,6 +7,10 @@ on:
   workflow_call:
 permissions:
   contents: read
+# A newer push to a pull request makes the older run pointless. Runs on main and releases are never cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -21,8 +25,13 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run build:intake
+  # The browser tests draw without a GPU and are the slow part, so they are split across four machines.
   e2e:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,8 +39,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
+      # Only the headless shell: the tests never open a window.
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run e2e -- --shard=${{ matrix.shard }}/4
   lambda:
     name: Lambda (pytest)
     runs-on: ubuntu-latest

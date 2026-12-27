@@ -16,7 +16,9 @@ const site = (port: number, outDir: string, scoresUrl: string) => ({
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  workers: process.env.CI ? 1 : 2,
+  // Each test has its own page, so tests of one file can run side by side and shards come out even.
+  fullyParallel: true,
+  workers: 2,
   timeout: 60_000,
   reporter: 'list',
   use: { baseURL: 'http://localhost:4173', trace: 'off' },
