@@ -7,8 +7,10 @@ declare global {
   }
 }
 
-/** Test machines have no GPU, so each screen is drawn when it opens and then once a minute. */
-export const URL = './?seed=123&debug&draw=60000';
+/** Test machines have no GPU and drawing is slow there, so most tests draw nothing. */
+export const URL = './?seed=123&debug&draw=off';
+/** For a test that should notice a drawing error: each screen is drawn when it opens. */
+export const DRAWN_URL = './?seed=123&debug&draw=60000';
 
 /** Collects console errors and page errors; assert it is empty at the end. */
 export function watchErrors(page: Page): string[] {
@@ -20,8 +22,8 @@ export function watchErrors(page: Page): string[] {
   return errors;
 }
 
-export async function open(page: Page) {
-  await page.goto(URL);
+export async function open(page: Page, url = URL) {
+  await page.goto(url);
   await page.waitForFunction(() => !!window.__pokerCrash);
 }
 

@@ -51,3 +51,14 @@ export async function postScore(url: string, submission: ScoreSubmission, fetche
     if (wait !== null) await new Promise((done) => setTimeout(done, wait));
   }
 }
+
+/** Posts a finished Daily Tide, if this build posts scores and the run is one that counts. */
+export function postDaily(
+  url: string,
+  counted: boolean,
+  late: boolean,
+  submission: () => ScoreSubmission,
+  post: (url: string, submission: ScoreSubmission) => Promise<void> = postScore,
+) {
+  if (url && canPost(counted, late)) void post(url, submission());
+}

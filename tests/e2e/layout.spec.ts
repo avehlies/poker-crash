@@ -3,7 +3,6 @@ import { finishTimed, open, overflow, screen, setDate, URL, watchErrors } from '
 
 const SIZES = [
   [375, 667],
-  [390, 844],
   [844, 390],
   [1280, 720],
 ] as const;

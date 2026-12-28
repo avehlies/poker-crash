@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { open, watchErrors } from './helpers';
+import { DRAWN_URL, open, watchErrors } from './helpers';
 
 test('settings persist, and the game reloads offline', async ({ page, context }) => {
   const errors = watchErrors(page);
-  await open(page);
+  await open(page, DRAWN_URL);
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'High contrast: off' }).click();
   await page.getByRole('button', { name: 'Buttons: right-handed' }).click();

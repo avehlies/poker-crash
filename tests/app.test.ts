@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clearRun, clearRuns, defaultSettings, loadRun, loadSave, migrate, saveRun, SAVE_KEY, writeSave } from '../src/app/save';
+import { clearRun, clearRuns, defaultSettings, loadRun, loadSave, migrate, saveRun, SAVE_KEY, takeUp, writeSave } from '../src/app/save';
 import { dailyConfig, dailySeed, EASED_DAY } from '../src/app/daily';
 import { bestSwap } from '../src/app/hint';
 import { nextPuzzle, unlockedPuzzles } from '../src/app/puzzles';
@@ -35,6 +35,20 @@ describe('save', () => {
     expect(save.settings).toMatchObject({ music: 100, hand: 'left', muted: false });
     expect(save.progress.solved).toEqual(['a']);
     for (const bad of ['{', 'null', '[1]', '3']) expect(migrate(bad).settings).toEqual(defaultSettings());
+  });
+  it('takes up what another tab saved, so a later save keeps it', () => {
+    const store = memory();
+    const here = loadSave(store).save;
+    const there = loadSave(store).save;
+    there.progress.bestSprint = 4200;
+    writeSave(there, store);
+    expect(takeUp(here, 'something else', store)).toBe(false);
+    expect(here.progress.bestSprint).not.toBe(4200);
+    expect(takeUp(here, SAVE_KEY, store)).toBe(true);
+    here.settings.highContrast = true;
+    writeSave(here, store);
+    const stored = loadSave(store).save;
+    expect([stored.progress.bestSprint, stored.settings.highContrast]).toEqual([4200, true]);
   });
   it('survives storage that throws', () => {
     const broken = {

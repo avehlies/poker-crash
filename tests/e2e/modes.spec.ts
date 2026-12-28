@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { boardIds, cellPoint, cursor, moves, open, screen, step, watchErrors } from './helpers';
+import { boardIds, cellPoint, cursor, moves, open, screen, step, watchErrors, DRAWN_URL } from './helpers';
 
 test('each mode starts, and the keyboard plays', async ({ page }) => {
   const errors = watchErrors(page);
-  await open(page);
+  await open(page, DRAWN_URL);
   // First ever launch points at the tutorial.
   await expect(page.getByRole('button', { name: 'Learn to play' })).toBeFocused();
   for (const [name, mode] of [['Endless', 'endless'], ['Sprint (3 min)', 'sprint'], ['Learn', 'tutorial']] as const) {

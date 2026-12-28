@@ -36,6 +36,9 @@ export function timeBanner(ticksLeft: number): Banner | null {
   return COUNTDOWN.get(ticksLeft) ?? null;
 }
 
+/** A banner as a screen reader says it. */
+export const spokenBanner = ({ title, detail }: Banner) => `${title} ${detail}`.trim();
+
 /** A hand worth naming on its own, or null. Points are before any chain multiplier. */
 function grand(type: HandType, cards: number): { title: string; heat: number } | null {
   if (type === 'royalFlush') return { title: 'Royal flush!', heat: 3 };
