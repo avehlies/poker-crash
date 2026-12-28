@@ -206,6 +206,16 @@ export function writeSave(save: Save, store: Store | null = browserStore()): voi
   }
 }
 
+/**
+ * Another tab saved: take its save up into `save`, so that the next save here keeps it.
+ * False if `key` is not the save's.
+ */
+export function takeUp(save: Save, key: string | null, store: Store | null = browserStore()): boolean {
+  if (key !== SAVE_KEY) return false;
+  Object.assign(save, loadSave(store).save);
+  return true;
+}
+
 // Unfinished Daily Tide runs, kept apart from the save ------------------------
 
 const RUNS_KEY = 'pokerCrash.dailyRuns';

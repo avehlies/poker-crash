@@ -15,7 +15,8 @@ import { currentDay, dailyConfig, EASED_DAY, dailySeed, dailyTheme, isLate, reco
 import { createVersus } from './versusFlow';
 import { CODE_LETTERS, isRoomCode } from '../versus/protocol';
 import { dailyView, handLabel, monthOf, resultLine, titleLine } from './dailyView';
-import { canPost, postScore, scoresUrl } from './scorePost';
+import { postDaily, scoresUrl } from './scorePost';
+import { spokenBanner } from '../render/callout';
 import { vibrate } from './feedback';
 import { challengeView, outcome } from './challengeView';
 import { earnedLooks, GLASS_LOOKS, OUTFIT_LOOKS, ruleText, worn } from './looks';
@@ -28,7 +29,7 @@ import { records } from './records';
 import { nextPuzzle, unlockedPuzzles } from './puzzles';
 import { createQuality, GRAPHICS, SAVER_DRAW_MS } from './quality';
 import { canFullscreen, createWakeLock, toggleFullscreen } from './pwa';
-import { clearRun, clearRuns, defaultProgress, loadRun, loadSave, SAVE_KEY, saveRun, writeSave, type Progress } from './save';
+import { clearRun, clearRuns, defaultProgress, loadRun, loadSave, saveRun, takeUp, writeSave, type Progress } from './save';
 import { scoreSubmission } from './scoreMessage';
 import { createSession, type Session } from './session';
 import { formatScore, readChallenge, shareText, withoutChallenge, type Challenge, type Shared } from './share';
@@ -58,9 +59,10 @@ const MENU_DRAW_MS = 80;
  * and leaves 60 to 90 Hz ones alone.
  */
 const PLAY_DRAW_MS = 10;
-/** With `?debug`, `&draw=60000` spaces out all drawing, for machines with no GPU. */
+/** With `?debug`, for machines with no GPU: `&draw=off` draws nothing and `&draw=60000` spaces draws out. */
 const debugParams = new URLSearchParams(location.search);
-const DEBUG_DRAW_MS = debugParams.has('debug') ? Number(debugParams.get('draw')) || 0 : 0;
+const DEBUG_DRAW = debugParams.has('debug') ? debugParams.get('draw') : null;
+const DEBUG_DRAW_MS = Number(DEBUG_DRAW) || 0;
 /** The clock that says which day it is, and so which Daily Tide. */
 const today = () => new Date();
 const todayDay = () => currentDay(today());
@@ -645,7 +647,7 @@ export async function startApp(root: HTMLElement) {
         counted ? `Daily Tide ${day} recorded.` : `Practice; your daily score is ${formatScore(standing)}.`
       }`,
     });
-    if (SCORES_URL && canPost(counted, late)) void postScore(SCORES_URL, scoreSubmission(day, session.replay));
+    postDaily(SCORES_URL, counted, late, () => scoreSubmission(day, session.replay));
   }
 
   function finishPuzzle(solved: boolean) {
@@ -1053,7 +1055,7 @@ export async function startApp(root: HTMLElement) {
     // Looking tries every swap, so it is done a few times a second, and when the board changes.
     if (!idle || state.over) scene.setHint(null);
     else if (events.length > 0 || state.tick % 15 === 0) scene.setHint(bestSwap(state));
-    if (called) ui.say(`${called.title} ${called.detail}`.trim());
+    if (called) ui.say(spokenBanner(called));
     // The last seconds of a timed game are heard as well as seen.
     const left = state.config.timeLimit - state.tick;
     if (state.config.mode === 'sprint' && (left === 600 || left === 180 || left === 120 || left === 60)) audio.play('menuConfirm');
@@ -1218,8 +1220,7 @@ export async function startApp(root: HTMLElement) {
   // Another tab, or the installed app beside the browser, saved something. Take it up,
   // or the next save here would undo it and offer a finished Daily Tide again.
   window.addEventListener('storage', (event) => {
-    if (event.key !== SAVE_KEY) return;
-    Object.assign(save, loadSave().save);
+    if (!takeUp(save, event.key)) return;
     applySettings();
     refreshMenus();
     if (screen === 'title') refreshDailyButton();
@@ -1268,6 +1269,7 @@ export async function startApp(root: HTMLElement) {
     // A new screen or size is drawn at once.
     const resized = scene.resize();
     guide();
+    if (DEBUG_DRAW === 'off') return;
     const playDraw = save.settings.graphics === 'saver' ? SAVER_DRAW_MS : PLAY_DRAW_MS;
     const ending = screen === 'over' && now - overAt < END_BEAT_MS;
     const wait = Math.max(playing || ending ? playDraw : MENU_DRAW_MS, DEBUG_DRAW_MS);

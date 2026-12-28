@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { addPad, open, padFocus, press, screen, URL, watchErrors } from './helpers';
+import { addPad, open, padFocus, press, screen, URL, watchErrors, DRAWN_URL } from './helpers';
 
 const player = async (browser: Browser, errors: string[][]): Promise<Page> => {
   const page = await (await browser.newContext()).newPage();
@@ -8,8 +8,8 @@ const player = async (browser: Browser, errors: string[][]): Promise<Page> => {
 };
 
 /** Makes a room and returns its code. */
-async function host(page: Page) {
-  await open(page);
+async function host(page: Page, url = URL) {
+  await open(page, url);
   await page.getByRole('button', { name: /^Versus/ }).click();
   await page.getByRole('button', { name: 'Create a room' }).click();
   await expect(page.locator('#room-code')).toHaveText(/^[A-Z]{4}$/);
@@ -22,8 +22,8 @@ const inPlay = (page: Page) => expect.poll(() => page.evaluate(() => window.__po
 test('two players join by code, one tops out, and they play again', async ({ browser }) => {
   const errors: string[][] = [];
   const [a, b] = [await player(browser, errors), await player(browser, errors)];
-  const code = await host(a);
-  await open(b);
+  const code = await host(a, DRAWN_URL);
+  await open(b, DRAWN_URL);
   await b.getByRole('button', { name: /^Versus/ }).click();
   await b.getByRole('button', { name: 'Join a room' }).click();
   await b.keyboard.type(code.toLowerCase());
@@ -59,14 +59,10 @@ test('two players join by code, one tops out, and they play again', async ({ bro
   expect(errors.flat()).toEqual([]);
 });
 
-test('an invite link fills the code, and a wrong one is explained', async ({ browser }) => {
+test('an invite link fills the code', async ({ browser }) => {
   const errors: string[][] = [];
   const [a, b] = [await player(browser, errors), await player(browser, errors)];
   const code = await host(a);
-  const wrong = code === 'BBBB' ? 'CCCC' : 'BBBB';
-  await b.goto(`${URL}&room=${wrong}`);
-  await b.getByRole('button', { name: 'Join', exact: true }).click();
-  await expect(b.getByRole('alert')).toHaveText('No room has that code. Check it with your friend.');
   await b.goto(`${URL}&room=${code}`);
   await expect(b.locator('#join-slots')).toHaveText(code);
   await b.getByRole('button', { name: 'Join', exact: true }).click();

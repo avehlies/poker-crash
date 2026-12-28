@@ -1,13 +1,12 @@
 name: CI
 on:
+  # Not on pushes to main: the pull request has been checked, and a release is checked again before it ships.
   pull_request:
-  push:
-    branches: [main]
   # Deploy runs these checks against a release's commit before shipping it.
   workflow_call:
 permissions:
   contents: read
-# A newer push to a pull request makes the older run pointless. Runs on main and releases are never cancelled.
+# A newer push to a pull request makes the older run pointless. Releases are never cancelled.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
@@ -33,13 +32,27 @@ jobs:
       - run: npm run build
       - run: npm run build:intake
       - run: npm run build:server
-  # The browser tests draw without a GPU and are the slow part, so they are split across four machines.
+      # Lambda and Terraform checks share this job, because each job is billed in whole minutes.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install pytest
+      - name: Lambda tests (pytest)
+        run: pytest -q
+      - uses: hashicorp/setup-terraform@v3
+      - name: Terraform fmt
+        run: terraform fmt -check -recursive
+      - name: Validate bootstrap
+        run: |
+          terraform -chdir=terraform/bootstrap init -backend=false -lockfile=readonly
+          terraform -chdir=terraform/bootstrap validate
+      - name: Validate aws
+        run: |
+          terraform -chdir=terraform/aws init -backend=false -lockfile=readonly
+          terraform -chdir=terraform/aws validate
+  # The browser tests run without a GPU and are the slow part.
   e2e:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -49,29 +62,4 @@ jobs:
       - run: npm ci
       # Only the headless shell: the tests never open a window.
       - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run e2e -- --shard=${{ matrix.shard }}/4
-  lambda:
-    name: Lambda (pytest)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-      - run: pip install pytest
-      - run: pytest -q
-  terraform:
-    name: Terraform (fmt + validate)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
-      - run: terraform fmt -check -recursive
-      - name: Validate bootstrap
-        run: |
-          terraform -chdir=terraform/bootstrap init -backend=false -lockfile=readonly
-          terraform -chdir=terraform/bootstrap validate
-      - name: Validate aws
-        run: |
-          terraform -chdir=terraform/aws init -backend=false -lockfile=readonly
-          terraform -chdir=terraform/aws validate
+      - run: npm run e2e

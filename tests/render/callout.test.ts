@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../../src/core';
-import { createTally, timeBanner } from '../../src/render/callout';
+import { createTally, spokenBanner, timeBanner } from '../../src/render/callout';
 
 const matched = (chain: number, points: number, multiplier = chain): GameEvent => ({
   type: 'matched',
@@ -45,6 +45,8 @@ describe('callout tally', () => {
     expect(createTally().read([{ type: 'levelUp', level: 3 }], 1)?.title).toBe('Level 3');
     expect(timeBanner(600)?.title).toBe('10 seconds');
     expect(timeBanner(599)).toBeNull();
+    expect(spokenBanner(timeBanner(600)!)).toBe('10 seconds');
+    expect(spokenBanner({ title: 'Chain ×2', detail: '+300', heat: 0 })).toBe('Chain ×2 +300');
   });
 
   it('has the last word when a game ends', () => {

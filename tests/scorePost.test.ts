@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { dailyConfig, dailySeed } from '../src/app/daily';
+import { dailyConfig, dailySeed, recordDaily } from '../src/app/daily';
 import { replayDaily } from '../src/app/dailyReplay';
-import { canPost, postScore, scoresUrl, submitScore } from '../src/app/scorePost';
+import { canPost, postDaily, postScore, scoresUrl, submitScore } from '../src/app/scorePost';
 import { loadRun, saveRun } from '../src/app/save';
 import { scoreSubmission } from '../src/app/scoreMessage';
 import { createSession, type Session } from '../src/app/session';
@@ -124,6 +124,18 @@ describe('posting', () => {
     expect([canPost(true, false), canPost(true, true), canPost(false, false), canPost(false, true)]).toEqual([
       true, false, false, false,
     ]);
+  });
+
+  it('posts each day once, and nothing without an address', () => {
+    const results = {};
+    const sent: number[] = [];
+    const finish = (url: string, day: number) => {
+      const counted = recordDaily(results, day, { score: 100, chain: 1, hand: null, stretches: [] }, false) === 'counted';
+      postDaily(url, counted, false, () => ({ ...submission, day }), async (_url, { day: posted }) => void sent.push(posted));
+    };
+    for (const day of [16, 16, 17]) finish('https://example.test', day);
+    finish('', 18);
+    expect(sent).toEqual([16, 17]);
   });
 
   it('takes only a web address', () => {
